@@ -1,0 +1,990 @@
+import Foundation
+import AppKit
+import CoreGraphics
+
+// PawCursor Studio — modern frameless control panel with a live 60fps 3D kitten stage.
+// Ported 1:1 from StudioWindow.cs to native macOS AppKit + CoreGraphics.
+final class StudioWindow: NSObject, NSWindowDelegate {
+    static let logicalW: CGFloat = 984
+    static let logicalH: CGFloat = 650
+    static let titleH: CGFloat = 62
+    static let leftW: CGFloat = 362
+    static let rx: CGFloat = 411
+    static let rw: CGFloat = 549
+
+    var stage: CGRect {
+        family == 0 ? Self.r(25, 101, 360, 267) : Self.r(25, 120, 360, 248)
+    }
+
+    struct State {
+        var book: Roster? = nil
+        var legacy: Bool = false
+        var hasKey: Bool = true
+        var saved: Bool = true
+        var artReady: Bool = true
+        var privacyReady: Bool = true
+        var coat: Int = 0
+        var size: Int = 1
+        var volumeIndex: Int = 2
+        var lang: Int = 0
+        var cursorToy: Int = 0
+        var yarn: Bool = true
+        var hideFromCapture: Bool = false
+        var paused: Bool = false
+        var laserTrail: Bool = true
+        var toyReaction: Bool = true
+        var customCursorPath: String = ""
+        var dpi: Float = 1.0
+    }
+
+    // Callbacks (closures matching C# events)
+    var onChosen: ((Partner) -> Void)?
+    var onPreviousRequested: (() -> Void)?
+    var onHandoverRequested: (() -> Void)?
+    var onMuteRequested: (() -> Void)?
+    var onRolePreviewed: ((Int) -> Void)?
+    var onPreviewSound: ((Kitten, Int) -> Void)?
+    var onFigureSound: ((Pocket.Cue) -> Void)?
+    var onCursorPicked: ((Int) -> Void)?
+    var onCustomCursorRequested: (() -> Void)?
+    var onLaserTrailToggled: (() -> Void)?
+    var onToyReactionToggled: (() -> Void)?
+    var onVolumePicked: ((Int) -> Void)?
+    var onYarnToggled: (() -> Void)?
+    var onCaptureHideToggled: (() -> Void)?
+    var onLangPicked: ((Int) -> Void)?
+    var onPauseToggled: (() -> Void)?
+    var onQuitRequested: (() -> Void)?
+    var onVisibilityChanged: ((Bool) -> Void)?
+
+    struct HitZone {
+        var rect: CGRect
+        var tag: String
+        var index: Int
+    }
+
+    static let actionKeys: [String] = [
+        "wash", "knead", "pounce", "meow",
+        "pawLeft", "pawRight", "pawBoth", "roll",
+        "purr360", "spinFall", "sleep", "wake"
+    ]
+    static let volLevels: [Int] = [0, 15, 35, 65, 100]
+
+    // Theme palette (updated by StudioPaint.colors)
+    var paper = ARGBColor.white
+    var panel = ARGBColor.white
+    var muted = ARGBColor.white
+    var line = ARGBColor.white
+    var peach = ARGBColor.white
+    var accent = ARGBColor.white
+    var accentInk = ARGBColor.white
+    var ink = ARGBColor.white
+    var soft = ARGBColor.white
+    var green = ARGBColor.white
+    var warning = ARGBColor.white
+
+    // Cached portrait assets
+    var heads: [CGImage?] = Array(repeating: nil, count: 12)
+    var headBuffers: [PixelBuffer?] = Array(repeating: nil, count: 12)
+    var recording: Bool = false
+
+    // Simulation & UI state
+    let cast = Companions()
+    var drafts: [Partner] = [
+        Partner.make(Partner.cat, 0),
+        Partner.make(Partner.bubu, 0),
+        Partner.make(Partner.balls, Partner.allFive),
+        Partner.make(Partner.pair, 0)
+    ]
+    var family: Int = 0
+    var page: Int = 0
+    var pressedId: Int = -1
+    var places: Bool = false
+    var inside: Bool = false
+    var pressedTag: String = ""
+    var now: Double = 0
+    var actionEnd: Double = 0
+    var activeExpression: Int = 10
+
+    var selection: Partner { drafts[family] }
+    var book: Roster {
+        if let b = current.book { return b }
+        let b = Roster()
+        b.importLegacy(coat: current.coat, size: current.size, volume: current.volumeIndex)
+        current.book = b
+        return b
+    }
+    var loc: AppLocale { AppLocale.get(current.lang) }
+    var words = Words(0)
+
+    let previewKitten = Kitten()
+    var zones: [HitZone] = []
+    var previewCat: Cat?
+    var customThumb: PixelBuffer?
+    var customThumbPath: String = ""
+    var current = State()
+
+    var dpi: CGFloat = 1.0
+    var dark: Bool = false
+    var activeTab: Int = 0 // 0 = Partners, 1 = Cursor, 2 = Actions, 3 = Settings
+    var hoverTag: String = ""
+    var hoverIndex: Int = -1
+    var lastTick: Double = 0
+    var queuedPreviewDemo: String = ""
+    var stagePointer = CGPoint(x: 184, y: 181)
+    var stageReset: Bool = true
+    var currentActionLabel: String = ""
+
+    // Native AppKit window/view & stage timer
+    private var _window: StudioPanelWindow?
+    private var contentView: StudioContentView?
+    private var stageTimer: Timer?
+    private var currentTimerIntervalMs: Int = 0
+    private var lastWheelCatTime: Double = -10
+    private var cachedToyCursorId: Int = -1
+    private var cachedToyCursorPath: String = ""
+    private var cachedToyCursor: NSCursor?
+
+    var isVisible: Bool {
+        _window?.isVisible ?? false
+    }
+
+    var nsWindow: NSWindow {
+        ensureWindow()
+    }
+
+    var windowFrameTopLeft: CGRect {
+        guard let w = _window else { return .zero }
+        let f = w.frame
+        let h = CursorToys.primaryScreenHeight()
+        return CGRect(x: f.origin.x, y: h - f.origin.y - f.height, width: f.width, height: f.height)
+    }
+
+    override init() {
+        super.init()
+        cast.sound = { [weak self] cue in
+            self?.onFigureSound?(cue)
+        }
+    }
+
+    deinit {
+        dispose()
+    }
+
+    @discardableResult
+    private func ensureWindow() -> StudioPanelWindow {
+        if let existing = _window {
+            return existing
+        }
+        let rect = NSRect(x: 0, y: 0, width: Self.logicalW, height: Self.logicalH)
+        let win = StudioPanelWindow(
+            contentRect: rect,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        win.title = "PawCursor Studio"
+        win.hasShadow = true
+        win.isOpaque = false
+        win.backgroundColor = .clear
+        win.level = .floating
+        win.isMovableByWindowBackground = false
+        win.isReleasedWhenClosed = false
+        win.acceptsMouseMovedEvents = true
+        win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
+        win.delegate = self
+
+        let view = StudioContentView(frame: NSRect(origin: .zero, size: rect.size))
+        view.owner = self
+        view.autoresizingMask = [.width, .height]
+        win.contentView = view
+
+        _window = win
+        contentView = view
+        applyWindowChrome()
+        return win
+    }
+
+    static func detectDarkTheme() -> Bool {
+        let appearance = NSApp?.effectiveAppearance ?? NSAppearance.currentDrawing()
+        return appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    }
+
+    func applyWindowChrome() {
+        guard let view = contentView, let layer = view.layer else { return }
+        layer.cornerRadius = 16
+        layer.masksToBounds = true
+        layer.borderWidth = 1.0
+        layer.borderColor = (dark ? Self.c(0x464050) : Self.c(0xc8beb4)).cgColor
+    }
+
+    func invalidate() {
+        contentView?.needsDisplay = true
+    }
+
+    func invalidateStage() {
+        guard let view = contentView else { return }
+        let rect = CGRect(
+            x: floor(24 * dpi),
+            y: floor(stage.minY * dpi),
+            width: ceil(Self.leftW * dpi),
+            height: ceil((stage.height + 1) * dpi)
+        )
+        view.setNeedsDisplay(rect)
+    }
+
+    func refreshCustomThumb() {
+        let p = current.customCursorPath
+        if p.caseInsensitiveCompare(customThumbPath) == .orderedSame { return }
+        customThumbPath = p
+        customThumb = nil
+        if !p.isEmpty {
+            customThumb = CursorToys.loadCustomBitmap(path: p, size: 48)
+        }
+        invalidateToyCursorCache()
+    }
+
+    private func invalidateToyCursorCache() {
+        cachedToyCursorId = -1
+        cachedToyCursorPath = ""
+        cachedToyCursor = nil
+    }
+
+    func desiredCursor() -> NSCursor {
+        if inside {
+            if family == 0 && current.cursorToy > CursorToys.defaultId {
+                if cachedToyCursorId != current.cursorToy || cachedToyCursorPath != current.customCursorPath {
+                    cachedToyCursorId = current.cursorToy
+                    cachedToyCursorPath = current.customCursorPath
+                    cachedToyCursor = CursorToys.makeNSCursor(
+                        toyId: current.cursorToy,
+                        customPath: current.customCursorPath
+                    )
+                }
+                return cachedToyCursor ?? .arrow
+            }
+            return .arrow
+        }
+        if !hoverTag.isEmpty && hoverTag != "none" {
+            return .pointingHand
+        }
+        return .arrow
+    }
+
+    func applyHoverCursor() {
+        guard isVisible else { return }
+        desiredCursor().set()
+    }
+
+    func syncState(_ s: State) {
+        var next = s
+        if next.book == nil {
+            let b = Roster()
+            b.importLegacy(coat: next.coat, size: next.size, volume: next.volumeIndex)
+            next.book = b
+        }
+        let toyChanged = next.cursorToy != current.cursorToy || next.customCursorPath != current.customCursorPath
+        current = next
+        words = Words(next.lang)
+        refreshCustomThumb()
+        if !next.artReady && family != 0 {
+            selectFamily(0)
+        }
+        if toyChanged && inside {
+            applyHoverCursor()
+        }
+        if isVisible {
+            invalidate()
+        }
+    }
+
+    func openNear(cursorScreenTopLeft: CGPoint, workAreaTopLeft: CGRect, state s: State) {
+        beginDraft(s)
+        let win = ensureWindow()
+        let wasVisible = win.isVisible
+
+        dark = Self.detectDarkTheme()
+        let maxScaleW = (workAreaTopLeft.width - 24) / Self.logicalW
+        let maxScaleH = (workAreaTopLeft.height - 24) / Self.logicalH
+        dpi = max(0.5, min(max(1.0, CGFloat(s.dpi)), min(maxScaleW, maxScaleH)))
+
+        let w = ceil(Self.logicalW * dpi)
+        let h = ceil(Self.logicalH * dpi)
+        if previewCat == nil {
+            previewCat = Cat(density: 3)
+        }
+
+        let centerX = workAreaTopLeft.minX + (workAreaTopLeft.width - w) * 0.5
+        let centerY = workAreaTopLeft.minY + (workAreaTopLeft.height - h) * 0.5
+        let cx = cursorScreenTopLeft.x - w * 0.5
+        let cy = cursorScreenTopLeft.y - h * 0.5
+        let pad = round(16 * dpi)
+        let x = max(workAreaTopLeft.minX + pad, min(workAreaTopLeft.maxX - w - pad, (centerX + cx * 2) / 3))
+        let y = max(workAreaTopLeft.minY + pad, min(workAreaTopLeft.maxY - h - pad, (centerY + cy * 2) / 3))
+
+        let appKitFrame = CursorToys.topLeftRectToAppKit(CGRect(x: round(x), y: round(y), width: w, height: h))
+        win.setFrame(appKitFrame, display: false)
+        contentView?.frame = NSRect(origin: .zero, size: appKitFrame.size)
+
+        hoverTag = ""
+        hoverIndex = -1
+        stageReset = true
+        stepPreview(0.016)
+        lastTick = ProcessInfo.processInfo.systemUptime
+        applyWindowChrome()
+
+        win.makeKeyAndOrderFront(nil)
+        win.makeFirstResponder(contentView)
+        NSApp?.activate(ignoringOtherApps: true)
+        startStageTimer(intervalMs: 16)
+        invalidate()
+        if !wasVisible {
+            onVisibilityChanged?(true)
+        }
+    }
+
+    func activateWindow() {
+        guard let win = _window else { return }
+        NSApp?.activate(ignoringOtherApps: true)
+        win.makeKeyAndOrderFront(nil)
+        win.makeFirstResponder(contentView)
+    }
+
+    func hidePanel() {
+        stopStageTimer()
+        inside = false
+        hoverTag = ""
+        hoverIndex = -1
+        pressedTag = ""
+        pressedId = -1
+        let wasVisible = _window?.isVisible ?? false
+        if wasVisible {
+            _window?.orderOut(nil)
+            NSCursor.arrow.set()
+            onVisibilityChanged?(false)
+        }
+    }
+
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        hidePanel()
+        return false
+    }
+
+    func dispose() {
+        stopStageTimer()
+        disposeArt()
+        previewCat = nil
+        customThumb = nil
+        cachedToyCursor = nil
+        if let w = _window {
+            w.delegate = nil
+            w.orderOut(nil)
+            w.close()
+        }
+        contentView?.owner = nil
+        contentView = nil
+        _window = nil
+    }
+
+    private func startStageTimer(intervalMs: Int) {
+        if stageTimer != nil && currentTimerIntervalMs == intervalMs {
+            return
+        }
+        stopStageTimer()
+        currentTimerIntervalMs = intervalMs
+        let timer = Timer(timeInterval: Double(intervalMs) / 1000.0, repeats: true) { [weak self] _ in
+            self?.onStageTick()
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        stageTimer = timer
+    }
+
+    private func stopStageTimer() {
+        stageTimer?.invalidate()
+        stageTimer = nil
+        currentTimerIntervalMs = 0
+    }
+
+    func beginDraft(_ s: State) {
+        var next = s
+        if next.book == nil {
+            let b = Roster()
+            b.importLegacy(coat: next.coat, size: next.size, volume: next.volumeIndex)
+            next.book = b
+        }
+        current = next
+        words = Words(next.lang)
+        refreshCustomThumb()
+        drafts = book.slots
+        activeTab = 0
+        hoverTag = ""
+        pressedTag = ""
+        hoverIndex = -1
+        pressedId = -1
+        selectFamily(next.artReady ? book.active : 0)
+    }
+
+    func selectFamily(_ id: Int) {
+        if id != 0 && !current.artReady { return }
+        family = id
+        page = id == 1 ? Pocket.Shelf.indexOf(selection.id) / 12 : 0
+        resetStage()
+    }
+
+    func resetStage() {
+        stageReset = true
+        currentActionLabel = ""
+        queuedPreviewDemo = ""
+        activeExpression = 10
+        places = false
+        inside = false
+        stagePointer = CGPoint(x: 181, y: 178)
+        onRolePreviewed?(family)
+        invalidate()
+    }
+
+    private func onStageTick() {
+        guard isVisible else { return }
+        let time = ProcessInfo.processInfo.systemUptime
+        let dt = max(0.004, min(0.06, time - lastTick))
+        lastTick = time
+        stepPreview(dt)
+
+        let calm = previewKitten.state == "idle" || previewKitten.state == "sit"
+        let nextIntervalMs: Int
+        if family == 0 {
+            if previewKitten.state == "sleep" {
+                nextIntervalMs = 45
+            } else if calm && !inside && currentActionLabel.isEmpty {
+                nextIntervalMs = 28
+            } else {
+                nextIntervalMs = 16
+            }
+        } else {
+            if cast.actors.sleeping {
+                nextIntervalMs = 50
+            } else if cast.calm {
+                nextIntervalMs = 30
+            } else {
+                nextIntervalMs = 16
+            }
+        }
+        if nextIntervalMs != currentTimerIntervalMs {
+            startStageTimer(intervalMs: nextIntervalMs)
+        }
+        invalidateStage()
+    }
+
+    func stepPreview(_ dt: Double) {
+        now += dt
+        if now > actionEnd && (!currentActionLabel.isEmpty || activeExpression != 10) {
+            currentActionLabel = ""
+            activeExpression = 10
+            invalidate()
+        }
+        if family == 0 {
+            let u = Double(kittenZoom)
+            let f = FrameInput(
+                time: now,
+                dt: dt,
+                x: inside ? max(83.0, min(277.0, Double(stagePointer.x))) : Double(stage.width) * 0.5 - 29.55 * u,
+                y: inside ? max(171.0, min(235.0, Double(stagePointer.y))) : Double(stage.height) * 0.791 + 11.07 * u,
+                width: Double(stage.width),
+                height: Double(stage.height),
+                unit: u,
+                toy: current.cursorToy,
+                reset: stageReset,
+                toyReaction: current.toyReaction,
+                demo: queuedPreviewDemo
+            )
+            queuedPreviewDemo = ""
+            previewKitten.step(f)
+            onPreviewSound?(previewKitten, selection.id)
+        } else {
+            let point = Pocket.Vec(Double(stagePointer.x), Double(stagePointer.y))
+            if stageReset {
+                cast.start(
+                    selection,
+                    bounds: CGRect(x: 0, y: 0, width: stage.width, height: stage.height),
+                    dpi: 1.0,
+                    pointer: point,
+                    stage: true
+                )
+            }
+            cast.step(dt, point, inside)
+        }
+        stageReset = false
+    }
+
+    func badge(_ name: String, _ seconds: Double) {
+        currentActionLabel = name
+        actionEnd = now + seconds
+        invalidate()
+    }
+
+    func doCat(_ i: Int) {
+        queuedPreviewDemo = i == 12 ? "swats3" : Self.actionKeys[i]
+        let label = i == 12 ? loc.quickChips[2] : loc.studioActions[i]
+        let dur: Double = i == 10 ? 4.1 : ((i == 0 || i == 1 || (i >= 8 && i < 12)) ? 2.55 : 1.2)
+        badge(label, dur)
+    }
+
+    func doFigure(_ key: Int) {
+        if stageReset { stepPreview(0.016) }
+        if family == 0 { return }
+        let direction = Double(stagePointer.x) < Double(stage.width) * 0.5 ? -1 : 1
+        cast.demo(key, direction)
+        activeExpression = (key == 6 || key == 7) ? key : 10
+        let label = key == 10 ? "" : words.moves[key]
+        let dur: Double = key == 8 ? 6.25 : (key == 4 ? 1.9 : (key == 5 ? 2.75 : 1.18))
+        badge(label, dur)
+    }
+
+    func trySound() {
+        if family == 0 {
+            doCat(3)
+        } else {
+            doFigure(0)
+        }
+    }
+
+    func chooseId(_ id: Int) {
+        if family == 3 { return }
+        drafts[family].id = id
+        if family == 1 {
+            page = Pocket.Shelf.indexOf(id) / 12
+        }
+        resetStage()
+    }
+
+    func confirm() {
+        if book.current == selection {
+            hidePanel()
+        } else {
+            onChosen?(selection)
+        }
+    }
+
+    func locate(_ position: CGPoint) {
+        if !selection.isFigure { return }
+        drafts[family].pin = position
+        drafts[family].spot = 4
+        places = false
+        invalidate()
+    }
+
+    func findZone(_ clientPt: CGPoint) -> (tag: String, index: Int)? {
+        let lx = clientPt.x / dpi
+        let ly = clientPt.y / dpi
+        let pt = CGPoint(x: lx, y: ly)
+        for i in stride(from: zones.count - 1, through: 0, by: -1) {
+            if zones[i].rect.contains(pt) {
+                return (zones[i].tag, zones[i].index)
+            }
+        }
+        return nil
+    }
+
+    // MARK: - Event Handlers (invoked by StudioContentView)
+
+    func handleAppearanceChange() {
+        let newDark = Self.detectDarkTheme()
+        if newDark != dark {
+            dark = newDark
+            applyWindowChrome()
+            invalidate()
+        }
+    }
+
+    func handleMouseMove(_ pt: CGPoint) {
+        let found = findZone(pt)
+        let tag = found?.tag ?? ""
+        let index = found?.index ?? -1
+        let wasInside = inside
+        inside = tag == "stage"
+        if inside {
+            stagePointer = CGPoint(x: pt.x / dpi - stage.minX, y: pt.y / dpi - stage.minY)
+        }
+        if hoverTag != tag || hoverIndex != index || wasInside != inside {
+            hoverTag = tag
+            hoverIndex = index
+            applyHoverCursor()
+            invalidate()
+        }
+    }
+
+    func handleMouseExited() {
+        inside = false
+        hoverTag = ""
+        hoverIndex = -1
+        NSCursor.arrow.set()
+        invalidate()
+    }
+
+    func handleScrollWheel(_ pt: CGPoint, event: NSEvent) {
+        let rawDelta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY * 120.0
+        if abs(rawDelta) < 0.5 { return }
+        let delta = rawDelta > 0 ? max(1, Int(rawDelta.rounded())) : min(-1, Int(rawDelta.rounded()))
+
+        let found = findZone(pt)
+        let tag = found?.tag ?? ""
+        if tag == "stage" {
+            if family == 0 {
+                if now - lastWheelCatTime > 0.25 {
+                    lastWheelCatTime = now
+                    doCat(7)
+                }
+            } else {
+                if stageReset { stepPreview(0.016) }
+                cast.react(0, -delta, Pocket.Vec(Double(stagePointer.x), Double(stagePointer.y)))
+                badge(words.moves[2], 1.1)
+            }
+            return
+        }
+        if family == 1 && activeTab == 0 && pt.x / dpi > Self.rx {
+            let nextPage = rawDelta < 0 ? 1 : 0
+            if page != nextPage {
+                page = nextPage
+                invalidate()
+            }
+        }
+    }
+
+    func handleMouseDown(_ pt: CGPoint, button: Int, event: NSEvent) {
+        let found = findZone(pt)
+        let tag = found?.tag ?? ""
+        let index = found?.index ?? -1
+
+        if button == 0 {
+            pressedTag = tag
+            pressedId = index
+        }
+
+        if places && tag != "spot" && tag != "place" {
+            places = false
+            pressedTag = ""
+            invalidate()
+            return
+        }
+
+        if tag == "stage" {
+            if event.modifierFlags.contains(.option) && button == 2 {
+                return
+            }
+            let i = button == 2 ? 2 : (button == 1 ? 1 : 0)
+            if family == 0 {
+                doCat(4 + i)
+            } else {
+                doFigure(i == 2 ? (selection.isGroup ? 4 : 3) : i)
+            }
+            return
+        }
+
+        if tag.isEmpty && button == 0 && pt.y / dpi <= Self.titleH {
+            _window?.performDrag(with: event)
+        }
+    }
+
+    func handleMouseUp(_ pt: CGPoint, button: Int) {
+        guard button == 0 else { return }
+        guard let found = findZone(pt), found.tag == pressedTag, found.index == pressedId else {
+            pressedTag = ""
+            return
+        }
+        pressedTag = ""
+        dispatch(found.tag, found.index)
+    }
+
+    func handleKeyDown(_ event: NSEvent) -> Bool {
+        let keyCode = event.keyCode
+        let shift = event.modifierFlags.contains(.shift)
+
+        // Escape
+        if keyCode == 53 {
+            if places {
+                places = false
+                invalidate()
+            } else {
+                hidePanel()
+            }
+            return true
+        }
+        // F2
+        if keyCode == 120 && selection.isFigure {
+            let ml = NSEvent.mouseLocation
+            let h = CursorToys.primaryScreenHeight()
+            locate(CGPoint(x: round(ml.x), y: round(h - ml.y)))
+            return true
+        }
+        // Return / Keypad Enter
+        if keyCode == 36 || keyCode == 76 {
+            confirm()
+            return true
+        }
+        // Tab / Shift+Tab
+        if keyCode == 48 {
+            activeTab = (activeTab + (shift ? 3 : 1)) % 4
+            places = false
+            invalidate()
+            return true
+        }
+        if activeTab == 0 {
+            // PageUp (116) / PageDown (121)
+            if keyCode == 116 || keyCode == 121 {
+                if family == 1 {
+                    page = 1 - page
+                    invalidate()
+                }
+                return true
+            }
+            // Left (123), Right (124), Down (125), Up (126)
+            if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
+                if family == 3 { return true }
+                let columns = family == 2 ? 5 : 4
+                let total = family == 0 ? 12 : (family == 1 ? 23 : 16)
+                let offset: Int
+                switch keyCode {
+                case 123: offset = -1
+                case 124: offset = 1
+                case 126: offset = -columns
+                default: offset = columns
+                }
+                let currentIndex = family == 0 ? selection.id : Pocket.Shelf.indexOf(selection.id)
+                let next = (currentIndex + total + offset) % total
+                chooseId(family == 0 ? next : Pocket.Shelf.idAt(balls: family == 2, position: next))
+                return true
+            }
+        }
+        return false
+    }
+
+    func dispatch(_ tag: String, _ idx: Int) {
+        switch tag {
+        case "stage", "none":
+            return
+        case "audio":
+            activeTab = 3
+            invalidate()
+        case "apply":
+            confirm()
+        case "previous":
+            onPreviousRequested?()
+        case "legacy":
+            onHandoverRequested?()
+        case "mute":
+            onMuteRequested?()
+        case "hide":
+            hidePanel()
+        case "pause":
+            onPauseToggled?()
+        case "quit":
+            onQuitRequested?()
+        case "tab":
+            activeTab = idx
+            places = false
+            invalidate()
+        case "family":
+            selectFamily(idx)
+        case "page":
+            page = idx
+            invalidate()
+        case "role":
+            chooseId(idx)
+        case "random":
+            chooseId((selection.id + Int.random(in: 1...11)) % 12)
+        case "size":
+            drafts[family].size = idx
+            resetStage()
+        case "place":
+            places.toggle()
+            invalidate()
+        case "spot":
+            if idx != 4 {
+                drafts[family].spot = idx
+                if idx >= 0 {
+                    let wf = windowFrameTopLeft
+                    drafts[family].pin = CGPoint(x: round(wf.midX), y: round(wf.midY))
+                }
+                places = false
+            }
+            invalidate()
+        case "cat":
+            doCat(idx)
+        case "move":
+            doFigure(idx)
+        case "cursor":
+            if idx == CursorToys.custom && current.customCursorPath.isEmpty {
+                onCustomCursorRequested?()
+            } else {
+                onCursorPicked?(idx)
+            }
+        case "cursorImport":
+            onCustomCursorRequested?()
+        case "laserTrail":
+            onLaserTrailToggled?()
+        case "toyReaction":
+            onToyReactionToggled?()
+        case "vol":
+            onVolumePicked?(idx)
+        case "yarn":
+            onYarnToggled?()
+        case "captureHide":
+            onCaptureHideToggled?()
+        case "lang":
+            onLangPicked?(idx)
+        default:
+            break
+        }
+    }
+
+    func handleDraw(_ ctx: CGContext, dirtyRect: CGRect) {
+        ctx.saveGState()
+        ctx.scaleBy(x: dpi, y: dpi)
+        if !stageReset
+            && dirtyRect.maxX <= (Self.rx - 6) * dpi
+            && dirtyRect.minY > 94 * dpi
+            && dirtyRect.maxY < 382 * dpi {
+            recording = false
+            Self.setQuality(ctx)
+            ctx.setFillColor(paper.cgColor)
+            ctx.fill(CGRect(
+                x: dirtyRect.minX / dpi,
+                y: dirtyRect.minY / dpi,
+                width: dirtyRect.width / dpi,
+                height: dirtyRect.height / dpi
+            ))
+            paintStage(ctx, full: false)
+            ctx.restoreGState()
+            return
+        }
+        renderTo(context: ctx, darkMode: dark, recordZones: true)
+        ctx.restoreGState()
+    }
+
+    // MARK: - Headless Snapshot (for --test visual & layout verification)
+
+    func snapshot(state s: State, tab: Int, darkMode: Bool) -> PixelBuffer {
+        beginDraft(s)
+        activeTab = tab
+        now = 1.0
+        stepPreview(0.016)
+        return frame(scale: max(1.0, CGFloat(s.dpi)), darkMode: darkMode)
+    }
+
+    func frame(scale sc: CGFloat, darkMode: Bool) -> PixelBuffer {
+        let w = Int(ceil(Self.logicalW * sc))
+        let h = Int(ceil(Self.logicalH * sc))
+        let buf = PixelBuffer(width: w, height: h)
+        let ctx = buf.context
+        ctx.saveGState()
+        ctx.scaleBy(x: sc, y: sc)
+        renderTo(context: ctx, darkMode: darkMode, recordZones: true)
+        ctx.restoreGState()
+        return buf
+    }
+}
+
+// MARK: - Borderless Keyable Panel Window
+
+private final class StudioPanelWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
+// MARK: - Flipped CoreGraphics Studio View
+
+private final class StudioContentView: NSView {
+    weak var owner: StudioWindow?
+    private var trackingArea: NSTrackingArea?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        wantsLayer = true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingArea {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseMoved, .mouseEnteredAndExited, .cursorUpdate, .activeAlways, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingArea = area
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        owner?.handleAppearanceChange()
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext, let owner else { return }
+        owner.handleDraw(ctx, dirtyRect: dirtyRect)
+    }
+
+    override func cursorUpdate(with event: NSEvent) {
+        owner?.applyHoverCursor()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        owner?.handleMouseMove(pt)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        owner?.handleMouseMove(pt)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        owner?.handleMouseExited()
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        owner?.handleMouseDown(pt, button: 0, event: event)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        owner?.handleMouseUp(pt, button: 0)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        owner?.handleMouseDown(pt, button: 1, event: event)
+    }
+
+    override func otherMouseDown(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        if event.buttonNumber == 2 {
+            owner?.handleMouseDown(pt, button: 2, event: event)
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        let pt = convert(event.locationInWindow, from: nil)
+        owner?.handleScrollWheel(pt, event: event)
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if owner?.handleKeyDown(event) == true {
+            return
+        }
+        super.keyDown(with: event)
+    }
+}

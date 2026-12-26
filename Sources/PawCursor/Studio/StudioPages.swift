@@ -1,0 +1,274 @@
+import Foundation
+import CoreGraphics
+
+extension StudioWindow {
+    func gallery(_ g: CGContext) {
+        let names = words.families
+        let suffix = ["   12", "   23", "   15 + 1", ""]
+        for i in 0..<4 {
+            let tab = Self.r(Self.rx + CGFloat(i * 139), 138, 132, 33)
+            if !current.artReady && i != 0 {
+                write(g, names[i], tab, 13, muted)
+                continue
+            }
+            let selected = i == family
+            if isHover("family", i) || selected {
+                Self.fillRound(g, tab, 10, selected ? peach : panel, .clear, 0)
+            }
+            write(g, names[i] + suffix[i], tab, 13, selected ? accentInk : muted, bold: selected)
+            addZone(tab, "family", i)
+        }
+
+        if selection.isDuo {
+            pairPage(g)
+        } else if family == 2 {
+            let team = Self.r(Self.rx, 184, Self.rw, 65)
+            let selected = selection.isGroup
+            let hover = isHover("role", 40)
+            Self.fillRound(g, team, 13, (selected || hover) ? peach : soft, (selected || hover) ? accent : line, selected ? 1.6 : 1.0)
+            Pocket.Shelf.paint(g, id: 40, x: Double(Self.rx + 107), y: 220, scale: 54)
+            write(g, words.allFive, Self.r(Self.rx + 213, 188, 274, 27), 14, selected ? accentInk : ink, bold: true, left: true)
+            write(g, words.groupTip, Self.r(Self.rx + 213, 214, 295, 25), 11.5, muted, bold: false, left: true)
+            if selected {
+                check(g, team.maxX - 21, team.minY + 21)
+            }
+            addZone(team, "role", 40)
+            grid(g, columns: 5, total: 15, first: 0, top: 259, height: 96, gap: 8)
+        } else {
+            write(g, family == 0 ? loc.coatSection : words.title, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
+            if family == 0 {
+                btn(g, Self.r(Self.rx + 405, 182, 144, 28), loc.randomCoat, "random", 0, on: false, size: 12)
+            } else {
+                btn(g, Self.r(Self.rx + 421, 181, 32, 29), "‹", "page", 0, on: page == 0, size: 17)
+                write(g, "\(page + 1)  /  2", Self.r(Self.rx + 454, 182, 60, 27), 12.5, muted, bold: true)
+                btn(g, Self.r(Self.rx + 517, 181, 32, 29), "›", "page", 1, on: page == 1, size: 17)
+            }
+            grid(g, columns: 4, total: (family == 1 && page == 1) ? 11 : 12, first: page * 12, top: 222, height: 108, gap: 9)
+        }
+
+        divider(g, Self.rx, 579, Self.rx + Self.rw)
+        write(g, words.label, Self.r(Self.rx, 589, 54, 38), 13, muted, bold: true, left: true)
+        bar(g, Self.r(Self.rx + 48, 589, 226, 38), loc.sizes, selection.size, "size", 12.5)
+        if selection.isFigure {
+            write(g, words.place, Self.r(Self.rx + 310, 589, 73, 38), 13, muted, bold: true, left: true)
+            let text = selection.spot == 4
+                ? "F2   \(Int(selection.pin.x.rounded())), \(Int(selection.pin.y.rounded()))"
+                : words.scenes[selection.spot + 1]
+            let box = Self.r(Self.rx + 385, 590, 164, 36)
+            btn(g, box, text + "    ▾", "place", 0, on: places || selection.isFixed, size: 12.5)
+            if places {
+                positionMenu(g)
+            }
+        } else if family == 0 {
+            write(g, words.catCursor, Self.r(Self.rx + 284, 589, 265, 38), 11.5, muted)
+        } else {
+            write(g, words.stageOnly, Self.r(Self.rx + 284, 589, 265, 38), 12, muted)
+        }
+    }
+
+    func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
+        let width = (Self.rw - CGFloat(columns - 1) * gap) / CGFloat(columns)
+        for i in 0..<total {
+            var card = selection
+            card.id = family == 0 ? i : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
+            let selected = selection.id == card.id
+            let hover = isHover("role", card.id)
+            let tile = Self.r(
+                Self.rx + CGFloat(i % columns) * (width + gap),
+                top + CGFloat(i / columns) * (height + gap),
+                width,
+                height
+            )
+            Self.fillRound(g, tile, 13, (selected || hover) ? peach : soft, (selected || hover) ? accent : line, selected ? 1.75 : 1.0)
+            let cx = tile.minX + width * 0.5
+            if family == 0 {
+                portrait(g, card.id, Self.r(cx - 40, tile.minY + 1, 80, 80))
+            } else {
+                let sz: Double = family == 1 ? 78 : 68
+                Pocket.Shelf.paint(g, id: card.id, x: Double(cx), y: Double(tile.minY) + sz * 0.5 + 3, scale: sz)
+            }
+            write(
+                g,
+                words.name(card),
+                Self.r(tile.minX + 4, tile.maxY - 30, width - 8, 23),
+                columns == 4 ? 12.5 : 12,
+                selected ? accentInk : ink,
+                bold: selected
+            )
+            if selected {
+                check(g, tile.maxX - 15, tile.minY + 15)
+            }
+            addZone(tile, "role", card.id)
+        }
+    }
+
+    func pairPage(_ g: CGContext) {
+        let box = Self.r(Self.rx, 190, Self.rw, 120)
+        Self.fillRound(g, box, 17, peach, accent, 1.35)
+        portrait(g, 6, Self.r(Self.rx + 20, 206, 86, 86))
+        Pocket.Shelf.paint(g, id: 0, x: Double(Self.rx + 141), y: 253, scale: 90)
+        write(g, words.pairTitle, Self.r(Self.rx + 206, 206, 320, 36), 18, ink, bold: true, left: true)
+        write(g, words.pairInfo, Self.r(Self.rx + 206, 244, 318, 25), 13.5, accentInk, bold: true, left: true)
+        write(g, words.pairClose, Self.r(Self.rx + 206, 269, 320, 24), 12, muted, bold: false, left: true)
+        check(g, box.maxX - 19, box.minY + 20)
+        write(g, words.mouse, Self.r(Self.rx, 325, 340, 29), 14, ink, bold: true, left: true)
+        for i in 0..<4 {
+            gestureCard(g, i, words.duetNotes[i], i == 2 ? 3 : (i == 3 ? 2 : i), 364, 62)
+        }
+        btn(g, Self.r(Self.rx, 514, 269, 46), words.moves[8], "move", 8, on: true, size: 14)
+        btn(g, Self.r(Self.rx + 279, 514, 270, 46), words.moves[9], "move", 9, on: false, size: 14)
+    }
+
+    func positionMenu(_ g: CGContext) {
+        let shadow = Self.r(Self.rx + 183, 373, 367, 210)
+        Self.fillRound(g, shadow, 17, ARGBColor(a: 30, r: 0, g: 0, b: 0), .clear, 0)
+        let menuPanel = Self.r(Self.rx + 182, 369, 367, 210)
+        Self.fillRound(g, menuPanel, 17, paper, line, 1)
+        addZone(menuPanel, "none", 0)
+        write(g, words.place, Self.r(menuPanel.minX + 18, 379, 300, 25), 13, ink, bold: true, left: true)
+        let labels = words.scenes
+        for n in 0..<5 {
+            let m = n == 0 ? 0 : (n - 1)
+            let tile: CGRect = n == 0
+                ? Self.r(menuPanel.minX + 16, 410, 335, 31)
+                : Self.r(menuPanel.minX + 16 + CGFloat((m % 2) * 171), CGFloat(447 + (m / 2) * 37), 164, 31)
+            btn(g, tile, labels[n], "spot", n - 1, on: selection.spot == n - 1, size: 12)
+        }
+        write(g, words.positionTip, Self.r(menuPanel.minX + 14, 520, 339, 24), 11.5, muted)
+        write(g, labels[5] + "    F2", Self.r(menuPanel.minX + 14, 543, 339, 24), 12.5, accentInk, bold: true)
+    }
+
+    func flag(_ g: CGContext, _ y: CGFloat, _ label: String, _ tag: String, _ on: Bool) {
+        let row = Self.r(Self.rx, y, Self.rw, 46)
+        let hover = isHover(tag, 0)
+        Self.fillRound(g, row, 11, hover ? peach : soft, hover ? accent : line, 1)
+        write(g, label, Self.r(Self.rx + 14, y, Self.rw - 80, 46), 13, ink, bold: true, left: true)
+        let x = Self.rx + Self.rw - 57
+        Self.fillRound(g, Self.r(x, y + 12, 42, 22), 11, on ? accent : Self.c(dark ? 0x596270 : 0xc3c7ce), .clear, 0)
+        Self.dot(g, x + (on ? 31 : 11), y + 23, 8, .white)
+        addZone(row, tag, 0)
+    }
+
+    func toys(_ g: CGContext) {
+        write(g, loc.cursorSection, Self.r(Self.rx, 142, Self.rw, 34), 15, ink, bold: true, left: true)
+        write(g, words.catCursor, Self.r(Self.rx, 173, Self.rw, 24), 12.5, muted, bold: false, left: true)
+        for i in 0..<8 {
+            let box = Self.r(Self.rx + CGFloat((i % 2) * 280), CGFloat(207 + (i / 2) * 57), 269, 48)
+            let isImport = i == 7
+            let selected = current.cursorToy == i
+            let tag = isImport ? "cursorImport" : "cursor"
+            let index = isImport ? 0 : i
+            let hover = isHover(tag, index)
+            Self.fillRound(
+                g,
+                box,
+                12,
+                (selected || hover) ? peach : (isImport ? panel : soft),
+                (selected || hover) ? accent : line,
+                selected ? 1.6 : 1.0
+            )
+            let icon = Self.r(box.minX + 12, box.minY + 9, 30, 30)
+            if !isImport {
+                CursorToys.drawToyIcon(in: g, rect: icon, toyId: i, darkBg: dark, customThumb: customThumb)
+            } else {
+                write(g, "+", icon, 21, accentInk, bold: true)
+            }
+            var title = isImport ? loc.cursorImport : loc.cursors[i]
+            if i == CursorToys.custom && !current.customCursorPath.isEmpty {
+                let stem = URL(fileURLWithPath: current.customCursorPath).deletingPathExtension().lastPathComponent
+                if !stem.isEmpty { title = stem }
+            }
+            write(g, title, Self.r(box.minX + 53, box.minY, box.width - 82, 48), 13, selected ? accentInk : ink, bold: true, left: true)
+            if selected {
+                check(g, box.maxX - 19, box.minY + 24)
+            }
+            addZone(box, tag, index)
+        }
+        flag(g, 441, loc.laserTrailLabel, "laserTrail", current.laserTrail)
+        flag(g, 497, loc.toyReactionLabel, "toyReaction", current.toyReaction)
+        flag(g, 553, loc.yarnLabel, "yarn", current.yarn)
+        write(g, loc.cursorSafeNote, Self.r(Self.rx, 604, Self.rw, 26), 12, muted, bold: false, left: true)
+    }
+
+    func gestureCard(_ g: CGContext, _ i: Int, _ title: String, _ key: Int, _ top: CGFloat, _ height: CGFloat) {
+        let box = Self.r(Self.rx + CGFloat((i % 2) * 280), top + CGFloat(i / 2) * (height + 9), 269, height)
+        let tag = family == 0 ? "cat" : "move"
+        let hover = isHover(tag, key)
+        Self.fillRound(g, box, 12, hover ? peach : soft, hover ? accent : line, 1)
+        let pill = Self.r(box.minX + 11, box.minY + height * 0.5 - 13, 74, 26)
+        Self.fillRound(g, pill, 8, panel, .clear, 0)
+        write(g, words.keys[i], pill, 11.5, muted, bold: true)
+        write(g, title, Self.r(box.minX + 89, box.minY, 175, height), 13, hover ? accentInk : ink, bold: true)
+        addZone(box, tag, key)
+    }
+
+    func actions(_ g: CGContext) {
+        write(g, words.mouse + "    ·    " + words.name(selection), Self.r(Self.rx, 140, Self.rw, 36), 15, ink, bold: true, left: true)
+        for i in 0..<4 {
+            let key = family == 0 ? (4 + i) : (i == 2 ? (selection.isGroup ? 4 : 3) : (i == 3 ? 2 : i))
+            let title = family == 0 ? loc.studioActions[key] : (family == 3 ? words.duetNotes[i] : words.moves[key])
+            gestureCard(g, i, title, key, 184, 60)
+        }
+        write(g, words.gestures, Self.r(Self.rx, 327, Self.rw, 32), 14, ink, bold: true, left: true)
+        if family == 0 {
+            let moves = [0, 1, 2, 3, 8, 9, 10, 11, 12]
+            for i in 0..<moves.count {
+                let key = moves[i]
+                btn(
+                    g,
+                    Self.r(Self.rx + CGFloat((i % 3) * 186), CGFloat(365 + (i / 3) * 66), 176, 56),
+                    key == 12 ? loc.quickChips[2] : loc.studioActions[key],
+                    "cat",
+                    key,
+                    on: false,
+                    size: 13
+                )
+            }
+        } else {
+            let list: [Int] = family == 3 ? [8, 9, 6, 7, 5, 10] : (selection.id == 0 ? [6, 7, 5, 10] : [5, 10])
+            for i in 0..<list.count {
+                let key = list[i]
+                let box = Self.r(Self.rx + CGFloat((i % 2) * 280), CGFloat(366 + (i / 2) * 63), 269, 54)
+                if key == 6 || key == 7 {
+                    let hover = isHover("move", key)
+                    Self.fillRound(g, box, 12, hover ? peach : soft, hover ? accent : line, 1)
+                    Pocket.Shelf.paintExpression(g, plate: key - 4, x: Double(box.minX + 50), y: Double(box.minY + 27))
+                    write(g, words.moves[key], Self.r(box.minX + 76, box.minY, 170, 54), 13, ink, bold: true)
+                    addZone(box, "move", key)
+                } else {
+                    btn(g, box, key == 10 ? words.normal : words.moves[key], "move", key, on: false, size: 13)
+                }
+            }
+            if list.count <= 2 {
+                if selection.isGroup {
+                    Pocket.Shelf.paint(g, id: 40, x: Double(Self.rx + 274), y: 490, scale: 90)
+                } else {
+                    Pocket.Shelf.paint(g, id: selection.id, x: Double(Self.rx + 274), y: 489, scale: 109)
+                }
+                write(g, selection.isGroup ? words.groupTip : words.help, Self.r(Self.rx, 542, Self.rw, 26), 12.5, muted)
+            }
+        }
+        divider(g, Self.rx, 582, Self.rx + Self.rw)
+        write(g, words.stageOnly, Self.r(Self.rx, 593, Self.rw, 31), 12.5, muted, bold: false, left: true)
+    }
+
+    func options(_ g: CGContext) {
+        write(g, words.audio + "   ·   " + words.families[family], Self.r(Self.rx, 144, Self.rw - 185, 34), 15, ink, bold: true, left: true)
+        btn(g, Self.r(Self.rx + 379, 145, 170, 33), book.muted ? words.soundOn : words.muteAll, "mute", 0, on: book.muted, size: 12.5)
+        bar(g, Self.r(Self.rx, 193, Self.rw, 46), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 13)
+        write(g, words.soundTip, Self.r(Self.rx, 246, Self.rw, 30), 12.5, muted, bold: false, left: true)
+        flag(g, 289, words.privacy, "captureHide", current.hideFromCapture)
+        if current.hideFromCapture && !current.privacyReady {
+            write(g, words.hideError, Self.r(Self.rx, 336, Self.rw, 26), 12, warning, bold: false, left: true)
+        }
+        write(g, loc.languageSection, Self.r(Self.rx, 369, Self.rw, 29), 14, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx, 408, Self.rw, 43), AppLocale.nativeNames, current.lang, "lang", 12.5)
+        write(g, words.hotkeyHint, Self.r(Self.rx, 469, Self.rw, 34), 12.5, muted, bold: false, left: true)
+        divider(g, Self.rx, 523, Self.rx + Self.rw)
+        write(g, "PawCursor   2.0.0", Self.r(Self.rx, 554, 273, 43), 12.5, muted, bold: true, left: true)
+        let exit = Self.r(Self.rx + 315, 554, 234, 43)
+        Self.fillRound(g, exit, 11, isHover("quit", 0) ? peach : soft, line, 1)
+        write(g, loc.quit, exit, 13, warning, bold: true)
+        addZone(exit, "quit", 0)
+    }
+}

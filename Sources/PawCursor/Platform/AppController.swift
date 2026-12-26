@@ -1,0 +1,1158 @@
+import Foundation
+import AppKit
+import CryptoKit
+import UniformTypeIdentifiers
+
+/// Native macOS application controller — 1:1 port of `Desktop.cs`, `Integration.cs` & `Renderer.cs`.
+final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private static let coats = [
+        "黑猫", "橘猫", "白猫 · 灰心", "三花", "美短 · 银虎斑", "狸花",
+        "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层"
+    ]
+    private static let actions = [
+        "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch",
+        "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake"
+    ]
+    private static let levels = [0, 15, 35, 65, 100]
+    private static let testFrames = 512 + 24 * coats.count // 800 frames
+
+    private struct FrameSample {
+        var pointer: CGPoint = .zero
+        var press: Int = 0
+        var raw: Int = 0
+        var scroll: Int = 0
+        var volume: Int = 0
+        var toy: Int = 0
+        var grab: Bool = false
+        var busy: Bool = false
+        var reset: Bool = false
+        var toyReaction: Bool = true
+        var demo: String = ""
+        var time: Double = 0
+        var dt: Double = 0.016
+    }
+
+    private struct RenderPose {
+        var origin: CGPoint = .zero
+        var state: String = "idle"
+        var hit: Int = 0
+        var voice: Bool = false
+        var motionCue: String? = nil
+        var ball: CGPoint? = nil
+    }
+
+    // Core engines
+    private let kitten = Kitten()
+    private var catModel: Cat?
+    private var catDensity: Int = 0
+    private let roster = Roster()
+    private let companions = Companions()
+    private let effects: Effects
+    private let globalInput = GlobalInput()
+
+    // Windows & UI
+    private var catOverlay: DesktopOverlayWindow?
+    private var pocketOverlay: DesktopOverlayWindow?
+    private var catBuffer: PixelBuffer?
+    private var side: Int = 0
+    private lazy var studio = StudioWindow()
+    private var laserOverlay: LaserOverlay?
+    private var statusItem: NSStatusItem?
+    private var statusMenu = NSMenu()
+
+    // State & preferences
+    private let testMode: Bool
+    private let openOnLaunch: Bool
+    private let startOnDesktop: Bool
+    private let startTime = CFAbsoluteTimeGetCurrent()
+    private var timer: Timer?
+    private var currentIntervalMs: Double = 10
+
+    private var area: CGRect = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    private var pocketArea: CGRect = .zero
+    private var currentScreenID: CGDirectDisplayID = 0
+    private var scale: Double = 1.16
+    private var dpi: CGFloat = 1.0
+
+    private var coat: Int = 0
+    private var selected: Int = 1
+    private var lang: Int = 0
+    private var cursorToy: Int = 0
+    private var customCursorPath: String = ""
+    private var yarn: Bool = true
+    private var hideFromCapture: Bool = true
+    private var laserTrail: Bool = true
+    private var toyReaction: Bool = true
+
+    private var paused: Bool = false
+    private var ready: Bool = false
+    private var drawing: Bool = false
+    private var started: Bool = false
+    private var shuttingDown: Bool = false
+    private var menuOpen: Bool = false
+    private var firstRun: Bool = false
+    private var saved: Bool = true
+    private var artReady: Bool = true
+    private var privacyReady: Bool = true
+
+    private var count: Int = 0
+    private var priorButtons: Int = 0
+    private var lastTime: Double = 0
+    private var raiseTime: Double = 0
+    private var ignoreThrough: Double = 0
+    private var anchor: CGPoint = .zero
+    private var dragging: Bool = false
+    private var demo: String = ""
+
+    private var seenActions = Set<String>()
+
+    private var configDir: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("PawCursorFusion", isDirectory: true)
+    }
+    private var configFile: URL { configDir.appendingPathComponent("settings.txt") }
+    private var partnerFile: URL { configDir.appendingPathComponent("partners.txt") }
+
+    init(testMode: Bool = false, openOnLaunch: Bool = false, startOnDesktop: Bool = false) {
+        self.testMode = testMode
+        self.openOnLaunch = openOnLaunch
+        self.startOnDesktop = startOnDesktop
+        self.effects = Effects(testing: testMode)
+        super.init()
+    }
+
+    private func elapsed() -> Double {
+        return CFAbsoluteTimeGetCurrent() - startTime
+    }
+
+    // MARK: - Artwork Integrity Verification
+
+    static func sha256Hex(of data: Data) -> String {
+        let digest = SHA256.hash(data: data)
+        return digest.map { String(format: "%02X", $0) }.joined()
+    }
+
+    static func hasArtwork() -> Bool {
+        guard let parts = ResourceLoader.loadAssetData("Parts.bin"),
+              let shelf = ResourceLoader.loadAssetData("Shelf.png") else {
+            return false
+        }
+        return sha256Hex(of: parts) == "E631D63670711FB5BE36BEA0B6C408A790CFA0A245DE4A406326AB9D2221E274"
+            && sha256Hex(of: shelf) == "FD8FDBE36B2439CF245B0147D19F40A4F1AE3DC8D13ED934E6F37F4539123B5E"
+    }
+
+    // MARK: - Application Lifecycle
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.accessory)
+        catOverlay = DesktopOverlayWindow(title: "PawCursor")
+        pocketOverlay = DesktopOverlayWindow(title: "PawCursor · Partners")
+        laserOverlay = LaserOverlay()
+
+        connectPartners()
+        loadOptions()
+        setupStatusItem()
+        setupGlobalInput()
+        applyCaptureAffinity()
+        applyCursorToy()
+
+        started = true
+        if firstRun { saveOptions() }
+        scheduleTimer(intervalMs: 10)
+
+        if openOnLaunch || (firstRun && !startOnDesktop) {
+            toggleStudio()
+        }
+
+        // Listen for second-instance IPC notifications (open studio / exit / desktop)
+        let dnc = DistributedNotificationCenter.default()
+        dnc.addObserver(self, selector: #selector(onExternalOpen), name: Notification.Name("com.pawcursor.macos.open"), object: nil)
+        dnc.addObserver(self, selector: #selector(onExternalDesktop), name: Notification.Name("com.pawcursor.macos.desktop"), object: nil)
+        dnc.addObserver(self, selector: #selector(onExternalExit), name: Notification.Name("com.pawcursor.macos.exit"), object: nil)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        cleanup()
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return false
+    }
+
+    @objc private func onExternalOpen() {
+        if studio.isVisible { studio.activateWindow() } else { toggleStudio() }
+    }
+
+    @objc private func onExternalDesktop() {
+        if studio.isVisible { studio.hidePanel() }
+    }
+
+    @objc private func onExternalExit() {
+        quitApp()
+    }
+
+    func quitApp() {
+        if shuttingDown { return }
+        shuttingDown = true
+        cleanup()
+        NSApp.terminate(nil)
+    }
+
+    private func cleanup() {
+        timer?.invalidate()
+        timer = nil
+        globalInput.stop()
+        CursorToys.restore()
+        laserOverlay?.hideOverlay()
+        laserOverlay?.dispose()
+        catOverlay?.dispose()
+        pocketOverlay?.dispose()
+        studio.dispose()
+        effects.dispose()
+        Pocket.Art.release()
+        Pocket.Shelf.release()
+        catModel = nil
+        catBuffer = nil
+        if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+        }
+    }
+
+    // MARK: - Menu Bar Status Item
+
+    private func setupStatusItem() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        if let button = item.button {
+            button.image = makeMenuBarIcon()
+            button.image?.isTemplate = true
+            button.toolTip = "PawCursor · \(Words(lang).name(roster.current))  ⌥P"
+            button.target = self
+            button.action = #selector(onStatusBarClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
+        statusMenu.delegate = self
+        statusItem = item
+    }
+
+    private func makeMenuBarIcon() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let img = NSImage(size: size)
+        img.lockFocus()
+        NSColor.black.setFill()
+        // Crisp minimalist cat paw silhouette matching Studio's DrawPawIcon
+        let cx: CGFloat = 9.0, cy: CGFloat = 10.2, s: CGFloat = 0.92
+        NSBezierPath(ovalIn: NSRect(x: cx - 4.8 * s, y: 18 - (cy + 6.4 * s), width: 9.6 * s, height: 7.0 * s)).fill()
+        NSBezierPath(ovalIn: NSRect(x: cx - 6.8 * s, y: 18 - (cy - 1.6 * s), width: 3.4 * s, height: 4.0 * s)).fill()
+        NSBezierPath(ovalIn: NSRect(x: cx - 1.8 * s, y: 18 - (cy - 3.4 * s), width: 3.6 * s, height: 4.2 * s)).fill()
+        NSBezierPath(ovalIn: NSRect(x: cx + 3.2 * s, y: 18 - (cy - 1.6 * s), width: 3.4 * s, height: 4.0 * s)).fill()
+        img.unlockFocus()
+        img.isTemplate = true
+        return img
+    }
+
+    @objc private func onStatusBarClicked(_ sender: Any?) {
+        guard let event = NSApp.currentEvent else {
+            toggleStudio()
+            return
+        }
+        if event.type == .rightMouseUp || event.modifierFlags.contains(.control) {
+            rebuildStatusMenu()
+            statusItem?.menu = statusMenu
+            statusItem?.button?.performClick(nil)
+            statusItem?.menu = nil
+        } else {
+            toggleStudio()
+        }
+    }
+
+    private func rebuildStatusMenu() {
+        statusMenu.removeAllItems()
+        let words = Words(lang)
+        let loc = AppLocale.get(lang)
+
+        let openItem = NSMenuItem(title: words.show, action: #selector(menuOpenStudio), keyEquivalent: "p")
+        openItem.keyEquivalentModifierMask = [.option]
+        openItem.target = self
+        statusMenu.addItem(openItem)
+
+        if roster.hasPrevious && (artReady || roster.previous.kind == 0) {
+            let prevItem = NSMenuItem(
+                title: "\(words.switchBack)  \(words.name(roster.previous))",
+                action: #selector(menuReturnPrevious),
+                keyEquivalent: ""
+            )
+            prevItem.target = self
+            statusMenu.addItem(prevItem)
+        }
+
+        statusMenu.addItem(.separator())
+
+        let pauseItem = NSMenuItem(
+            title: paused ? words.resume : words.pause,
+            action: #selector(menuTogglePause),
+            keyEquivalent: ""
+        )
+        pauseItem.target = self
+        statusMenu.addItem(pauseItem)
+
+        let muteItem = NSMenuItem(
+            title: roster.muted ? words.soundOn : words.muteAll,
+            action: #selector(menuToggleMute),
+            keyEquivalent: ""
+        )
+        muteItem.target = self
+        statusMenu.addItem(muteItem)
+
+        statusMenu.addItem(.separator())
+
+        let quitItem = NSMenuItem(title: loc.quit, action: #selector(menuQuit), keyEquivalent: "q")
+        quitItem.target = self
+        statusMenu.addItem(quitItem)
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        menuOpen = true
+        flushInput()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuOpen = false
+        if !shuttingDown { flushInput() }
+    }
+
+    @objc private func menuOpenStudio() {
+        if studio.isVisible { studio.activateWindow() } else { toggleStudio() }
+    }
+    @objc private func menuReturnPrevious() { returnToPrevious() }
+    @objc private func menuTogglePause() { togglePause() }
+    @objc private func menuToggleMute() { toggleMute() }
+    @objc private func menuQuit() { quitApp() }
+
+    // MARK: - Global Input & Hotkey
+
+    private func setupGlobalInput() {
+        globalInput.onHotkeyToggleStudio = { [weak self] in
+            self?.toggleStudio()
+        }
+        globalInput.onAltMiddleClick = { [weak self] in
+            guard let self, !self.menuOpen else { return }
+            self.toggleStudio()
+        }
+        globalInput.start()
+        globalInput.registerOptionPHotkey()
+    }
+
+    // MARK: - Wiring Studio & Companions
+
+    private func connectPartners() {
+        studio.onVisibilityChanged = { [weak self] _ in
+            guard let self, self.started else { return }
+            self.rearm()
+        }
+        studio.onChosen = { [weak self] role in
+            self?.selectRole(role)
+        }
+        studio.onPreviousRequested = { [weak self] in
+            self?.returnToPrevious()
+        }
+        studio.onMuteRequested = { [weak self] in
+            self?.toggleMute()
+        }
+        studio.onRolePreviewed = { [weak self] kind in
+            guard let self, !self.testMode else { return }
+            self.useSound(kind)
+        }
+        studio.onVolumePicked = { [weak self] id in
+            guard let self else { return }
+            let kind = self.studio.selection.kind
+            self.roster.levels[kind] = id
+            self.useSound(kind)
+            self.saveOptions()
+            self.syncStudio()
+            if !self.paused && !self.roster.muted && id > 0 {
+                self.studio.trySound()
+            }
+        }
+        studio.onPreviewSound = { [weak self] cat, id in
+            guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
+            self.effects.step(cat.state, self.elapsed(), id == 1, cat.hit, cat.voice, cat.motionCue)
+        }
+        studio.onFigureSound = { [weak self] cue in
+            guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
+            self.effects.doll(cue, now: self.elapsed())
+        }
+        studio.onCursorPicked = { [weak self] id in
+            guard let self else { return }
+            self.cursorToy = id
+            self.applyCursorToy()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onCustomCursorRequested = { [weak self] in
+            self?.pickCustomCursor()
+        }
+        studio.onLaserTrailToggled = { [weak self] in
+            guard let self else { return }
+            self.laserTrail.toggle()
+            if !self.laserTrail { self.laserOverlay?.hideOverlay() }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onToyReactionToggled = { [weak self] in
+            guard let self else { return }
+            self.toyReaction.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onYarnToggled = { [weak self] in
+            guard let self else { return }
+            self.yarn.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onCaptureHideToggled = { [weak self] in
+            guard let self else { return }
+            self.hideFromCapture.toggle()
+            self.applyCaptureAffinity()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onLangPicked = { [weak self] id in
+            guard let self else { return }
+            self.lang = id
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onPauseToggled = { [weak self] in
+            self?.togglePause()
+        }
+        studio.onQuitRequested = { [weak self] in
+            self?.quitApp()
+        }
+        companions.sound = { [weak self] cue in
+            guard let self, !self.studio.isVisible && !self.paused else { return }
+            self.effects.doll(cue, now: self.elapsed())
+        }
+    }
+
+    private func buildStudioState(monitorDpi: Float) -> StudioWindow.State {
+        return StudioWindow.State(
+            book: roster,
+            legacy: false,
+            hasKey: globalInput.hotkeyRegistered,
+            saved: saved,
+            artReady: artReady,
+            privacyReady: privacyReady,
+            coat: coat,
+            size: selected,
+            volumeIndex: roster.levels[roster.active],
+            lang: lang,
+            cursorToy: cursorToy,
+            yarn: yarn,
+            hideFromCapture: hideFromCapture,
+            paused: paused,
+            laserTrail: laserTrail,
+            toyReaction: toyReaction,
+            customCursorPath: customCursorPath,
+            dpi: monitorDpi
+        )
+    }
+
+    private func applyCaptureAffinity() {
+        if testMode { return }
+        catOverlay?.setCapture(hideFromCapture)
+        pocketOverlay?.setCapture(hideFromCapture)
+        laserOverlay?.setCaptureHide(hideFromCapture)
+        privacyReady = true
+    }
+
+    private func applyCursorToy() {
+        if testMode { return }
+        if paused || studio.isVisible || roster.active != Partner.cat || cursorToy == CursorToys.defaultId {
+            CursorToys.restore()
+            laserOverlay?.hideOverlay()
+            return
+        }
+        if !CursorToys.apply(toyId: cursorToy, customPath: customCursorPath, testMode: testMode, hideFromCapture: hideFromCapture) {
+            cursorToy = CursorToys.defaultId
+            CursorToys.restore()
+            laserOverlay?.hideOverlay()
+        } else if cursorToy != CursorToys.laser || !laserTrail {
+            laserOverlay?.hideOverlay()
+        }
+    }
+
+    private func pickCustomCursor() {
+        if testMode { return }
+        let panel = NSOpenPanel()
+        panel.title = AppLocale.get(lang).cursorDialogTitle
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        var types: [UTType] = [.png, .ico, .icns]
+        if let cur = UTType(filenameExtension: "cur") { types.append(cur) }
+        panel.allowedContentTypes = types
+        if !customCursorPath.isEmpty {
+            let dir = URL(fileURLWithPath: customCursorPath).deletingLastPathComponent()
+            if FileManager.default.fileExists(atPath: dir.path) {
+                panel.directoryURL = dir
+            }
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        if panel.runModal() == .OK, let url = panel.url {
+            customCursorPath = url.path
+            cursorToy = CursorToys.custom
+            applyCursorToy()
+            saveOptions()
+            syncStudio()
+        }
+    }
+
+    private func syncStudio() {
+        statusItem?.button?.toolTip = "PawCursor · \(Words(lang).name(roster.current))  ⌥P"
+        studio.syncState(buildStudioState(monitorDpi: Float(dpi)))
+    }
+
+    func toggleStudio() {
+        if testMode || shuttingDown { return }
+        if studio.isVisible {
+            studio.hidePanel()
+            return
+        }
+        let pt = GlobalInput.cursorTopLeft()
+        let work = GlobalInput.workAreaTopLeft(forTopLeft: pt)
+        let monDpi: Float = 1.0 // macOS points are already DPI-independent; Retina handled by backingScaleFactor!
+        studio.openNear(cursorScreenTopLeft: pt, workAreaTopLeft: work, state: buildStudioState(monitorDpi: monDpi))
+    }
+
+    // MARK: - Persistence
+
+    private func saveOptions() {
+        if testMode { return }
+        do {
+            saved = false
+            let line1 = [
+                String(coat),
+                String(selected),
+                String(AppController.levels[roster.levels[0]]),
+                yarn ? "1" : "0",
+                String(lang),
+                hideFromCapture ? "1" : "0",
+                String(cursorToy),
+                laserTrail ? "1" : "0",
+                toyReaction ? "1" : "0"
+            ].joined(separator: ",")
+            let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
+            try Roster.atomicWrite(file: configFile, text: body)
+            try Roster.atomicWrite(file: partnerFile, text: roster.serialize())
+            saved = true
+        } catch {
+            saved = false
+        }
+    }
+
+    private func loadOptions() {
+        var volume = 35
+        lang = AppLocale.detect()
+        firstRun = !testMode && !FileManager.default.fileExists(atPath: configFile.path)
+        if !testMode, let content = try? String(contentsOf: configFile, encoding: .utf8) {
+            let lines = content.replacingOccurrences(of: "\r", with: "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            if let first = lines.first {
+                let vals = first.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
+                if vals.count >= 4,
+                   vals[0] >= 0, vals[0] < AppController.coats.count,
+                   vals[1] >= 0, vals[1] < 3,
+                   AppController.levels.contains(vals[2]) {
+                    coat = vals[0]
+                    selected = vals[1]
+                    volume = vals[2]
+                    yarn = vals[3] != 0
+                    if vals.count >= 5, vals[4] >= 0, vals[4] < AppLocale.count { lang = vals[4] }
+                    if vals.count >= 6 { hideFromCapture = vals[5] != 0 }
+                    if vals.count >= 7, vals[6] >= 0, vals[6] < CursorToys.count { cursorToy = vals[6] }
+                    if vals.count >= 8 { laserTrail = vals[7] != 0 }
+                    if vals.count >= 9 { toyReaction = vals[8] != 0 }
+                }
+                if lines.count >= 2 {
+                    let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
+                    if FileManager.default.fileExists(atPath: p) {
+                        customCursorPath = p
+                    } else if cursorToy == CursorToys.custom {
+                        cursorToy = CursorToys.defaultId
+                    }
+                } else if cursorToy == CursorToys.custom {
+                    cursorToy = CursorToys.defaultId
+                }
+            }
+        }
+        loadPartners(volume: volume)
+        useSound(roster.active)
+    }
+
+    private func loadPartners(volume: Int) {
+        var loaded = false
+        if !testMode, let text = try? String(contentsOf: partnerFile, encoding: .utf8), text.utf8.count <= 2048 {
+            loaded = roster.parse(text)
+        }
+        if !loaded {
+            let volIdx = AppController.levels.firstIndex(of: volume) ?? 2
+            let legacy = Pocket.Settings()
+            if !testMode && legacy.read() {
+                roster.importLegacy(
+                    coat: coat, size: selected, volume: volIdx,
+                    figure: legacy.figure, liveSize: legacy.size,
+                    follow: legacy.follow, corner: legacy.corner,
+                    location: legacy.location, mute: legacy.mute
+                )
+            } else {
+                roster.importLegacy(coat: coat, size: selected, volume: volIdx)
+            }
+        }
+        syncCoat()
+        artReady = AppController.hasArtwork()
+        if !testMode && roster.active != 0 && (!artReady || !validateRole(roster.current)) {
+            roster.active = Partner.cat
+        }
+    }
+
+    private func syncCoat() {
+        coat = roster.slots[0].id
+        selected = roster.slots[0].size
+    }
+
+    private func validateRole(_ role: Partner) -> Bool {
+        if !role.isValid { return false }
+        if role.kind == Partner.cat { return true }
+        if !artReady { return false }
+        let frame = PixelBuffer(width: 365, height: 262)
+        let cat: Cat? = role.isDuo ? Cat(density: 2) : nil
+        let probe = Companions()
+        let p = Pocket.Vec(236, 146)
+        probe.start(role, bounds: CGRect(x: 0, y: 0, width: 365, height: 262), dpi: 1, pointer: p, stage: true)
+        probe.step(0.016, p, false)
+        probe.draw(frame.context, cat)
+        Pocket.Shelf.paint(frame.context, id: role.artId, x: 12, y: 12, scale: 16)
+        return true
+    }
+
+    private func flushInput() {
+        lastTime = elapsed()
+        ignoreThrough = lastTime + 0.125
+        globalInput.flush()
+        priorButtons = GlobalInput.currentButtonMask()
+        dragging = false
+        demo = ""
+        anchor = GlobalInput.cursorTopLeft()
+    }
+
+    private func withdraw() {
+        ready = false
+        catOverlay?.hide()
+        pocketOverlay?.hide()
+        laserOverlay?.hideOverlay()
+        effects.resetScene()
+        flushInput()
+    }
+
+    private func rearm() {
+        if testMode || shuttingDown { return }
+        withdraw()
+        applyCursorToy()
+        useSound(studio.isVisible ? studio.selection.kind : roster.active)
+        scheduleTimer(intervalMs: (studio.isVisible || paused) ? 95 : 10)
+    }
+
+    private func useSound(_ kind: Int) {
+        effects.resetScene()
+        effects.setVolume((roster.muted || paused) ? 0 : AppController.levels[roster.levels[kind]])
+    }
+
+    private func toggleMute() {
+        roster.muted.toggle()
+        useSound(studio.isVisible ? studio.selection.kind : roster.active)
+        saveOptions()
+        syncStudio()
+    }
+
+    private func togglePause() {
+        paused.toggle()
+        rearm()
+        syncStudio()
+    }
+
+    private func selectRole(_ target: Partner) {
+        if !validateRole(target) {
+            syncStudio()
+            return
+        }
+        roster.select(target)
+        syncCoat()
+        saveOptions()
+        syncStudio()
+        if studio.isVisible { studio.hidePanel() }
+        else { rearm() }
+    }
+
+    private func returnToPrevious() {
+        if roster.hasPrevious { selectRole(roster.previous) }
+    }
+
+    // MARK: - Surface & Cat Renderer
+
+    private func createCatSurface() {
+        let baseScale = roster.current.isDuo ? (companions.unit / Double(dpi)) : roster.current.catScale
+        scale = baseScale
+        let n = min(960, Int(ceil(216.0 * scale * Double(dpi))))
+        if n == side && catBuffer != nil { return }
+        side = max(16, n)
+        catBuffer = PixelBuffer(width: side, height: side)
+    }
+
+    private func paintCat(x: Double, y: Double, unit: Float, coatId: Int, posture: Posture, time: Double) -> CGPoint {
+        let need = unit > 1.85 ? 3 : 2
+        if catModel == nil || need != catDensity {
+            catModel = Cat(density: need)
+            catDensity = need
+        }
+        guard let buf = catBuffer, let model = catModel else { return .zero }
+        let ox = Int(round(x - Double(side) * 0.5))
+        let oy = Int(round(y - Double(side) * 0.7))
+        let drawX = Float(x - Double(ox))
+        let drawY = Float(y - Double(oy))
+        buf.clear()
+        model.drawDirect(
+            dest: buf,
+            drawX: drawX,
+            drawY: drawY,
+            unit: unit,
+            coat: coatId,
+            posture: posture,
+            time: time
+        )
+        return CGPoint(x: ox, y: oy)
+    }
+
+    private func renderCat(_ input: FrameSample) -> RenderPose {
+        let unit = Float(scale * Double(dpi))
+        var frame = FrameInput()
+        frame.time = input.time
+        frame.dt = input.dt
+        frame.x = Double(input.pointer.x - area.minX) * Double(dpi)
+        frame.y = Double(input.pointer.y - area.minY) * Double(dpi)
+        frame.width = Double(area.width) * Double(dpi)
+        frame.height = Double(area.height) * Double(dpi)
+        frame.unit = Double(unit)
+        frame.press = input.press
+        frame.scroll = input.scroll
+        frame.volume = input.volume
+        frame.toy = input.toy
+        frame.grab = input.grab
+        frame.busy = input.busy
+        frame.reset = input.reset
+        frame.fastRest = testMode
+        frame.toyReaction = input.toyReaction
+        frame.demo = input.demo
+
+        kitten.step(frame)
+
+        let originPx = paintCat(x: kitten.x, y: kitten.y, unit: unit, coatId: coat, posture: kitten.pose, time: input.time)
+        let drawX = CGFloat(kitten.x) - originPx.x
+        let drawY = CGFloat(kitten.y) - originPx.y
+
+        var pose = RenderPose()
+        pose.origin = CGPoint(
+            x: area.minX + originPx.x / dpi,
+            y: area.minY + originPx.y / dpi
+        )
+        pose.state = kitten.state
+        pose.hit = kitten.hit
+        pose.voice = kitten.voice
+        pose.motionCue = kitten.motionCue
+        if kitten.ball, let model = catModel {
+            let g = model.grip
+            pose.ball = CGPoint(x: drawX + CGFloat(g.x) * CGFloat(unit), y: drawY + CGFloat(g.y + 6.0) * CGFloat(unit))
+        }
+        return pose
+    }
+
+    // MARK: - Main Tick Loop
+
+    private func scheduleTimer(intervalMs: Double) {
+        if timer != nil && abs(currentIntervalMs - intervalMs) < 0.5 { return }
+        timer?.invalidate()
+        currentIntervalMs = intervalMs
+        let t = Timer(timeInterval: intervalMs / 1000.0, repeats: true) { [weak self] _ in
+            self?.tick()
+        }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    private func sampleLiveInput() -> FrameSample {
+        let now = elapsed()
+        let pt = GlobalInput.cursorTopLeft()
+        var sample = FrameSample()
+        sample.pointer = pt
+        sample.time = now
+        sample.dt = max(0.001, min(now - lastTime, 0.06))
+        sample.demo = demo
+        sample.toy = cursorToy
+        sample.toyReaction = toyReaction
+        demo = ""
+        lastTime = now
+
+        let buttons = GlobalInput.currentButtonMask()
+        let raw = globalInput.consumeRaw()
+        var edge = globalInput.isMonitoring ? raw.press : (buttons & ~priorButtons)
+        var scroll = raw.wheel
+        if now < ignoreThrough {
+            edge = 0; scroll = 0
+        }
+        priorButtons = buttons
+
+        if (edge & 1) != 0 { anchor = pt }
+        if (buttons & 1) == 0 {
+            dragging = false
+        } else if abs(pt.x - anchor.x) + abs(pt.y - anchor.y) > 9.0 {
+            dragging = true
+        }
+
+        let overStudio = studio.isVisible && studio.windowFrameTopLeft.contains(pt)
+        if !overStudio {
+            sample.raw = edge
+            sample.press = edge >= 3 ? 3 : edge
+            sample.grab = dragging && yarn
+            sample.scroll = scroll
+        }
+        return sample
+    }
+
+    private func tick() {
+        if !started || paused || studio.isVisible || menuOpen || shuttingDown { return }
+        if drawing { return }
+        drawing = true
+        defer { drawing = false }
+
+        let input = sampleLiveInput()
+        let role = roster.current
+
+        if role.kind != Partner.cat {
+            renderCompanions(input: input)
+            count += 1
+            return
+        }
+
+        let scr = GlobalInput.screen(forTopLeft: input.pointer)
+        let screenID = (scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) ?? 0
+        let monDpi = max(1.0, scr.backingScaleFactor)
+        var liveInput = input
+        liveInput.reset = liveInput.reset || !ready || screenID != currentScreenID || abs(monDpi - dpi) > 0.01
+        if liveInput.reset || count % 100 == 0 {
+            currentScreenID = screenID
+            area = GlobalInput.virtualScreenTopLeft()
+            dpi = monDpi
+            createCatSurface()
+        }
+        ready = true
+
+        let pose = renderCat(liveInput)
+        if paused || !ready { return }
+
+        effects.step(pose.state, liveInput.time, coat == 1, pose.hit, pose.voice, pose.motionCue)
+
+        let laserActive = !paused && cursorToy == CursorToys.laser && laserTrail
+        laserOverlay?.step(
+            cursorPos: liveInput.pointer,
+            time: liveInput.time,
+            dpi: dpi,
+            enabled: laserActive,
+            hideFromCapture: hideFromCapture
+        )
+        CursorToys.updateFloatingCursor(
+            at: liveInput.pointer,
+            enabled: !paused && cursorToy != CursorToys.defaultId,
+            hideFromCapture: hideFromCapture
+        )
+
+        if let buf = catBuffer {
+            let logicalSide = CGFloat(side) / dpi
+            catOverlay?.present(
+                buffer: buf,
+                topLeftOrigin: pose.origin,
+                logicalSize: CGSize(width: logicalSide, height: logicalSide),
+                opacity: 255
+            )
+            pocketOverlay?.hide()
+        }
+
+        if liveInput.time > raiseTime && !studio.isVisible && pose.state != "roll" {
+            catOverlay?.raiseToTop()
+            raiseTime = liveInput.time + 3.0
+        }
+
+        let calm = (pose.state == "idle" || pose.state == "sit") && liveInput.press == 0 && liveInput.scroll == 0 && !liveInput.grab
+        let nextMs: Double = laserActive ? 10 : (pose.state == "sleep" ? 48 : (calm ? 22 : 10))
+        scheduleTimer(intervalMs: nextMs)
+        count += 1
+    }
+
+    private func renderCompanions(input: FrameSample) {
+        let role = roster.current
+        let anchorPt = role.isFixed ? role.pin : input.pointer
+        let pointer = Pocket.Vec(Double(input.pointer.x), Double(input.pointer.y))
+        let scr = GlobalInput.screen(forTopLeft: anchorPt)
+        let screenID = (scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) ?? 0
+        let work = GlobalInput.workAreaTopLeft(forTopLeft: anchorPt)
+        let monScale = max(1.0, scr.backingScaleFactor)
+
+        if !ready || screenID != currentScreenID || work != pocketArea || abs(monScale - dpi) > 0.01 || count % 80 == 0 {
+            if !ready || work != pocketArea || screenID != currentScreenID || abs(monScale - dpi) > 0.01 {
+                currentScreenID = screenID
+                dpi = monScale
+                pocketArea = work
+                // On macOS logical points are 1.0 DPI-normalized; pass dpi=1.0 into logical scene and render at monScale Retina!
+                companions.start(role, bounds: work, dpi: 1.0, pointer: pointer, stage: false)
+                if role.isDuo { createCatSurface() }
+                ready = true
+            }
+        }
+
+        if (input.raw != 0 || input.scroll != 0) && GlobalInput.workAreaTopLeft(forTopLeft: input.pointer).contains(input.pointer) {
+            companions.react(input.raw, input.scroll, pointer)
+        }
+        companions.step(input.dt, pointer, true)
+
+        if role.isDuo {
+            let foot = companions.duet.catFoot
+            let unitPx = Float(companions.unit * Double(dpi))
+            let posPx = paintCat(
+                x: foot.x * Double(dpi),
+                y: foot.y * Double(dpi),
+                unit: unitPx,
+                coatId: 6,
+                posture: companions.duet.cat.pose,
+                time: companions.actors.time
+            )
+            if let buf = catBuffer {
+                let logicalSide = CGFloat(side) / dpi
+                catOverlay?.present(
+                    buffer: buf,
+                    topLeftOrigin: CGPoint(x: posPx.x / dpi, y: posPx.y / dpi),
+                    logicalSize: CGSize(width: logicalSide, height: logicalSide),
+                    opacity: 255
+                )
+            }
+        } else {
+            catOverlay?.hide()
+        }
+
+        let op = companions.opacityAt(pointer, input.dt)
+        pocketOverlay?.placeScene(companions.actors, opacity: op, backingScale: dpi)
+
+        if input.time > raiseTime {
+            if role.isDuo { catOverlay?.raiseToTop() }
+            pocketOverlay?.raiseToTop()
+            raiseTime = input.time + 3.0
+        }
+
+        let nextMs: Double = (companions.actors.sleeping && companions.calm) ? 64 : (companions.calm ? 32 : 10)
+        scheduleTimer(intervalMs: nextMs)
+    }
+
+    // MARK: - Complete Headless `--test` Regression Harness (1:1 Port of Desktop.cs --test)
+
+    static func runHeadlessTests() -> Int32 {
+        do {
+            let t0 = CFAbsoluteTimeGetCurrent()
+
+            // 1. Verify embedded artwork digests (Parts.bin & Shelf.png)
+            guard hasArtwork() else {
+                throw MotionChecks.CheckError(message: "Embedded artwork Parts.bin / Shelf.png missing or checksum mismatch")
+            }
+
+            // 2. Run 800-frame DesktopCat live simulation (12 coats, 16 actions, 3 timed paw hits, yarn, queued voice, 11 WAVs)
+            let app = AppController(testMode: true)
+            app.area = CGRect(x: 0, y: 0, width: 1920, height: 1080)
+            app.dpi = 1.0
+            app.scale = 1.16
+            app.coat = 0
+            app.selected = 1
+            app.effects.setVolume(35)
+            app.createCatSurface()
+
+            for frameIdx in 0..<testFrames {
+                app.count = frameIdx
+                var input = FrameSample()
+                input.time = 1.0 + Double(frameIdx) * 0.04
+                input.dt = 0.04
+                let tx: Int = frameIdx <= 14
+                    ? (200 + frameIdx * 8)
+                    : (frameIdx < 30 ? (312 + Int(round(Double(frameIdx - 14) * 21.125))) : 650)
+                var px = tx
+                if frameIdx >= 262 && frameIdx < 292 {
+                    px = 570 + Int(round(70.0 * sin(Double(frameIdx - 262) * 1.05)))
+                }
+                input.pointer = CGPoint(x: px, y: 410)
+                input.press = frameIdx == 65 ? 1 : (frameIdx == 84 ? 2 : (frameIdx == 105 ? 3 : 0))
+                input.scroll = frameIdx == 126 ? 120 : 0
+                if frameIdx == 157 { app.coat = 1 }
+                if frameIdx == 330 { input.demo = "spinFall" }
+                if frameIdx == 37 || frameIdx == 345 || frameIdx == 467 { input.volume = 1 }
+                input.grab = frameIdx >= 437 && frameIdx < 463
+                input.busy = frameIdx >= 482 && frameIdx < 502
+                input.reset = (frameIdx == 0)
+                if frameIdx >= 512 {
+                    let index = frameIdx - 512
+                    app.coat = (index / 24) % coats.count
+                    input.reset = (index % 24 == 0)
+                    if index % 24 == 2 { input.demo = "sit" }
+                }
+
+                let pose = app.renderCat(input)
+                app.effects.step(pose.state, input.time, app.coat == 1, pose.hit, pose.voice, pose.motionCue)
+
+                let expected = frameIdx == 69 ? 1 : (frameIdx == 88 ? 2 : (frameIdx == 110 ? 3 : 0))
+                if frameIdx >= 65 && frameIdx < 126 && pose.hit != expected {
+                    throw MotionChecks.CheckError(message: "Unexpected paw contact at frame \(frameIdx), got \(pose.hit)")
+                }
+                app.seenActions.insert(pose.state)
+                if pose.ball != nil { app.seenActions.insert("yarn") }
+                if frameIdx > 345 && frameIdx < 437 && pose.voice { app.seenActions.insert("queued") }
+                if frameIdx >= 512 && (frameIdx - 512) % 24 == 22, let buf = app.catBuffer {
+                    var painted = 0
+                    for x in stride(from: 0, to: buf.width, by: 3) {
+                        for y in stride(from: 0, to: buf.height, by: 3) {
+                            if ((buf.pixels[y * buf.width + x] >> 24) & 0xFF) > 200 { painted += 1 }
+                        }
+                    }
+                    if painted < 90 {
+                        throw MotionChecks.CheckError(message: "Empty coat \(app.coat) (painted=\(painted))")
+                    }
+                }
+            }
+
+            for key in actions {
+                if !app.seenActions.contains(key) {
+                    throw MotionChecks.CheckError(message: "Missing action \(key)")
+                }
+            }
+            if !app.seenActions.contains("yarn") { throw MotionChecks.CheckError(message: "No yarn") }
+            if !app.seenActions.contains("queued") { throw MotionChecks.CheckError(message: "Lost a volume event during a fall") }
+            for name in Effects.names {
+                if !app.effects.tested.contains(name) {
+                    throw MotionChecks.CheckError(message: "Missing cue \(name)")
+                }
+            }
+            for level in levels {
+                try app.effects.setVolumeValidating(level)
+            }
+            app.effects.dispose()
+
+            // 3. MotionChecks (30 / 60 / 120 Hz)
+            try MotionChecks.verify()
+
+            // 4. FusionChecks (51 gallery choices, legacy import, 5-ball wave, 3 duet rehearsals)
+            try FusionChecks.verify()
+
+            // 5. Locale integrity (5 languages, 12 coats, 12 actions)
+            try AppLocale.verifyAll(coatCount: coats.count, actionCount: 12)
+
+            // 6. CursorToys procedural rendering (6 toys)
+            for toyId in 0..<CursorToys.custom {
+                guard let res = CursorToys.renderCursorBitmap(toyId: toyId, size: 48) else {
+                    throw MotionChecks.CheckError(message: "Cursor toy bitmap nil: \(toyId)")
+                }
+                var alphaCount = 0
+                for px in stride(from: 0, to: res.buffer.width, by: 2) {
+                    for py in stride(from: 0, to: res.buffer.height, by: 2) {
+                        if ((res.buffer.pixels[py * res.buffer.width + px] >> 24) & 0xFF) > 120 { alphaCount += 1 }
+                    }
+                }
+                if alphaCount < 16 || res.hotX < 0 || res.hotX >= res.buffer.width || res.hotY < 0 || res.hotY >= res.buffer.height {
+                    throw MotionChecks.CheckError(message: "Cursor toy bitmap invalid: \(toyId)")
+                }
+            }
+
+            // 7. StudioWindow headless snapshots across all 5 locales, 4 tabs, light & dark modes, 1.0x..2.0x DPI
+            let testDpis: [Float] = [1.0, 1.25, 1.5, 1.75, 2.0]
+            let snapDir = ProcessInfo.processInfo.environment["PAWCURSOR_SNAPSHOT_DIR"]
+            let studioProbe = StudioWindow()
+            for id in 0..<AppLocale.count {
+                var st = StudioWindow.State()
+                st.coat = id % coats.count
+                st.size = 1
+                st.volumeIndex = 2
+                st.lang = id
+                st.cursorToy = (id + 1) % CursorToys.custom
+                st.yarn = true
+                st.hideFromCapture = true
+                st.laserTrail = true
+                st.toyReaction = true
+                st.dpi = testDpis[id]
+                let snap = studioProbe.snapshot(state: st, tab: id % 4, darkMode: id % 2 == 1)
+                let midAlpha = (snap.pixels[(snap.height / 2) * snap.width + (snap.width / 2)] >> 24) & 0xFF
+                if snap.width < 700 || midAlpha < 200 {
+                    throw MotionChecks.CheckError(message: "StudioWindow render failed for locale \(id)")
+                }
+                if let dir = snapDir, !dir.isEmpty, let cg = snap.makeCGImage() {
+                    let url = URL(fileURLWithPath: dir).appendingPathComponent("studio_lang\(id)_tab\(id % 4).png")
+                    let rep = NSBitmapImageRep(cgImage: cg)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: url)
+                    }
+                }
+            }
+            if let dir = snapDir, !dir.isEmpty {
+                func saveSnap(_ name: String, kind: Int, id: Int, lang: Int, tab: Int, dark: Bool, dpi: Float = 1.5) {
+                    let r = Roster()
+                    r.select(Partner.make(kind, id))
+                    var st = StudioWindow.State()
+                    st.book = r
+                    st.coat = (kind == Partner.cat ? id : 0)
+                    st.size = 1
+                    st.volumeIndex = 2
+                    st.lang = lang
+                    st.cursorToy = (tab == 1 ? CursorToys.fish : CursorToys.defaultId)
+                    st.yarn = true
+                    st.hideFromCapture = true
+                    st.laserTrail = true
+                    st.toyReaction = true
+                    st.dpi = dpi
+                    let snap = studioProbe.snapshot(state: st, tab: tab, darkMode: dark)
+                    if let cg = snap.makeCGImage(),
+                       let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
+                    }
+                }
+                saveSnap("studio-cat.png", kind: Partner.cat, id: 1, lang: 0, tab: 0, dark: false)
+                saveSnap("studio-cat-dark.png", kind: Partner.cat, id: 0, lang: 0, tab: 0, dark: true)
+                saveSnap("studio-bubu.png", kind: Partner.bubu, id: 0, lang: 0, tab: 0, dark: false)
+                saveSnap("studio-five.png", kind: Partner.balls, id: Partner.allFive, lang: 0, tab: 0, dark: false)
+                saveSnap("studio-five-dark.png", kind: Partner.balls, id: Partner.allFive, lang: 0, tab: 0, dark: true)
+                saveSnap("studio-duo.png", kind: Partner.pair, id: 0, lang: 0, tab: 0, dark: false)
+                saveSnap("studio-cursor.png", kind: Partner.cat, id: 3, lang: 0, tab: 1, dark: true)
+                saveSnap("studio-volume.png", kind: Partner.cat, id: 6, lang: 0, tab: 3, dark: false)
+                saveSnap("studio-cat-en.png", kind: Partner.cat, id: 1, lang: 2, tab: 0, dark: false)
+                saveSnap("studio-bubu-en.png", kind: Partner.bubu, id: 0, lang: 2, tab: 0, dark: false)
+                saveSnap("studio-five-en.png", kind: Partner.balls, id: Partner.allFive, lang: 2, tab: 0, dark: true)
+                saveSnap("studio-duo-en.png", kind: Partner.pair, id: 0, lang: 2, tab: 0, dark: false)
+            }
+            studioProbe.dispose()
+
+            Pocket.Art.release()
+            Pocket.Shelf.release()
+
+            let ms = Int(((CFAbsoluteTimeGetCurrent() - t0) * 1000.0).rounded())
+            print("PASS: 51 gallery choices, legacy import, independent preferences, five-ball wave and companion cues, 3 duet rehearsals at 30/60/120 Hz")
+            print("PASS: 800 frames / 12 coats / 16 actions / 3 timed paw hits / 11 embedded cues")
+            print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
+            print("PASS: 6 procedural CursorToys + 5-locale StudioWindow snapshots (light/dark, 1.0x-2.0x DPI) in \(ms) ms")
+            return 0
+        } catch {
+            fputs("TEST FAILED: \(error)\n", stderr)
+            return 1
+        }
+    }
+}

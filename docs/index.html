@@ -1,0 +1,936 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("color-scheme") ?? "light dark";
+    } catch (e) {}
+  </script>
+  <title>PawCursor for macOS — 3D 桌面小猫、卜卜与五球</title>
+  <meta name="description" content="PawCursor 2.0 原生 macOS 移植版（Swift + AppKit + CoreGraphics + CoreAudio）。仅 6 MB，零依赖，离线运行，带来 12 种 3D 体积小猫、23 款卜卜、五球人浪、双宠追逐与逗猫指针。">
+  <link rel="icon" type="image/png" href="images/icon.png">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: light-dark(#fbfaf7, #16181d);
+      --surface: light-dark(#ffffff, #20232b);
+      --surface-soft: light-dark(#f4f2ec, #282c36);
+      --peach: light-dark(#fff3e6, #3d2a22);
+      --border: light-dark(#e7e3da, #363c48);
+      --ink: light-dark(#1e2633, #f3f5fa);
+      --muted: light-dark(#5c6675, #a9b3c4);
+      --accent: light-dark(#e55d17, #f58140);
+      --accent-hover: light-dark(#c94d0e, #ff965a);
+      --accent-ink: light-dark(#b4430c, #ffbc88);
+      --green: light-dark(#1d7f5f, #69d3ae);
+      --shadow: light-dark(0 18px 50px rgba(32, 26, 18, 0.09), 0 22px 60px rgba(0, 0, 0, 0.45));
+      --radius-lg: 22px;
+      --radius-md: 14px;
+      --max-w: 1120px;
+    }
+
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) {
+      color-scheme: dark;
+    }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) {
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      line-height: 1.65;
+      background:
+        radial-gradient(900px 480px at 82% -8%, light-dark(rgba(234, 100, 29, 0.12), rgba(245, 129, 64, 0.14)), transparent 65%),
+        radial-gradient(760px 460px at 12% 4%, light-dark(rgba(68, 134, 244, 0.08), rgba(90, 155, 255, 0.09)), transparent 60%),
+        var(--bg);
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .wrap {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: light-dark(rgba(251, 250, 247, 0.82), rgba(22, 24, 29, 0.82));
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -0.01em;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--peach);
+      padding: 2px;
+      border: 1px solid var(--border);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--ink); text-decoration: none; }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chip-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .chip-btn:hover {
+      border-color: var(--accent);
+      background: var(--peach);
+      color: var(--accent-ink);
+    }
+
+    /* Two-state theme toggle icon branching via pure CSS */
+    .theme-btn .icon-light { display: none; }
+    .theme-btn .icon-dark { display: inline; }
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-btn .icon-light { display: inline; }
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-btn .icon-dark { display: none; }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .icon-light { display: inline; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-btn .icon-dark { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-btn .icon-light { display: none; }
+    :root:has(> head > meta[name="color-scheme"][content="light"]) .theme-btn .icon-dark { display: inline; }
+
+    /* Hero */
+    .hero {
+      padding: 64px 0 42px;
+      text-align: center;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: var(--peach);
+      border: 1px solid light-dark(#f6d5bc, #5e3d2e);
+      color: var(--accent-ink);
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 18px;
+    }
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      display: inline-block;
+    }
+
+    h1 {
+      margin: 0 auto 14px;
+      max-width: 820px;
+      font-size: clamp(34px, 5vw, 54px);
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+    }
+
+    .subtitle {
+      margin: 0 auto 28px;
+      max-width: 680px;
+      font-size: clamp(16px, 2vw, 19px);
+      color: var(--muted);
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .btn-primary, .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 48px;
+      padding: 0 24px;
+      border-radius: 13px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border: 1px solid transparent;
+      box-shadow: 0 8px 24px light-dark(rgba(229, 93, 23, 0.28), rgba(245, 129, 64, 0.25));
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--border);
+    }
+    .btn-secondary:hover {
+      border-color: var(--accent);
+      background: var(--peach);
+      color: var(--accent-ink);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 20px;
+      font-size: 13px;
+      color: var(--muted);
+      margin-bottom: 34px;
+    }
+
+    /* Interactive Studio Stage Preview */
+    .stage-shell {
+      max-width: 984px;
+      margin: 0 auto;
+    }
+
+    .stage-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 14px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .stage-tab {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      padding: 8px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .stage-tab[aria-selected="true"] {
+      background: var(--surface);
+      color: var(--accent-ink);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    .stage-tab:hover:not([aria-selected="true"]) {
+      color: var(--ink);
+    }
+
+    .stage-frame {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      cursor: zoom-in;
+    }
+    .stage-frame img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .stage-frame img[hidden] { display: none; }
+
+    /* Sections */
+    section {
+      padding: 56px 0;
+    }
+
+    .section-head {
+      text-align: center;
+      max-width: 680px;
+      margin: 0 auto 36px;
+    }
+    .section-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(26px, 3.2vw, 36px);
+      letter-spacing: -0.02em;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 16px;
+    }
+
+    /* Companion Cards */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+    .card:hover {
+      border-color: var(--accent);
+      transform: translateY(-2px);
+    }
+    .card-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .card h3 {
+      margin: 0;
+      font-size: 20px;
+    }
+    .badge {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--peach);
+      color: var(--accent-ink);
+      white-space: nowrap;
+    }
+    .card p {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+    .card-shot {
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      cursor: zoom-in;
+      background: var(--surface-soft);
+    }
+    .card-shot img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* Native macOS Features Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .feat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+    }
+    .feat-icon {
+      font-size: 24px;
+      margin-bottom: 10px;
+    }
+    .feat h3 {
+      margin: 0 0 6px;
+      font-size: 16.5px;
+    }
+    .feat p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* Install Box */
+    .install-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+    }
+    .box h3 {
+      margin: 0 0 14px;
+      font-size: 19px;
+    }
+    .steps {
+      margin: 0;
+      padding-left: 20px;
+      display: grid;
+      gap: 10px;
+      font-size: 14.5px;
+      color: var(--muted);
+    }
+    .steps strong { color: var(--ink); }
+
+    kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      font-weight: 600;
+      border-radius: 6px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      color: var(--ink);
+    }
+
+    pre {
+      margin: 12px 0 0;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: light-dark(#1e222a, #111318);
+      color: #e9edf5;
+      overflow-x: auto;
+      font-size: 13px;
+      line-height: 1.55;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Native Light-Dismiss Lightbox Dialog */
+    dialog#lightbox {
+      padding: 0;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      background: var(--surface);
+      color: var(--ink);
+      max-width: min(94vw, 1120px);
+      max-height: 92vh;
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+    dialog#lightbox::backdrop {
+      background: rgba(12, 14, 18, 0.72);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+    }
+    .dlg-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .dlg-bar h2 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .dlg-close {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .dlg-close:hover {
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+    .dlg-body {
+      padding: 12px;
+      background: var(--bg);
+    }
+    .dlg-body img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(92vh - 82px);
+      width: auto;
+      height: auto;
+      margin: 0 auto;
+      border-radius: 10px;
+    }
+
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 48px;
+      color: var(--muted);
+      font-size: 13.5px;
+      text-align: center;
+    }
+    footer p { margin: 6px 0; }
+
+    @media (max-width: 860px) {
+      .grid-2, .grid-3, .install-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap nav">
+      <a class="brand" href="#">
+        <img src="images/icon.png" width="34" height="34" alt="PawCursor icon">
+        <span>PawCursor for macOS</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#companions" data-i18n="nav_companions">伙伴一览</a>
+        <a href="#native" data-i18n="nav_native">macOS 原生特性</a>
+        <a href="#install" data-i18n="nav_install">安装与构建</a>
+        <a href="https://github.com/KaelZhang321/PawCursor-macOS" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="langBtn" class="chip-btn" type="button" aria-label="Switch language">EN</button>
+        <button id="themeBtn" class="chip-btn theme-btn" type="button" aria-label="Toggle color theme">
+          <span class="icon-light" aria-hidden="true">☀️</span>
+          <span class="icon-dark" aria-hidden="true">🌙</span>
+          <span data-i18n="theme_label">外观</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="wrap">
+        <div class="pill">
+          <span class="dot-live" aria-hidden="true"></span>
+          <span data-i18n="hero_badge">PawCursor 2.0 · 100% 原生 Swift macOS 移植版</span>
+        </div>
+        <h1 data-i18n="hero_title">把 3D 小猫、卜卜和五球<br>请到你的 macOS 桌面</h1>
+        <p class="subtitle" data-i18n="hero_sub">
+          纯 Swift + AppKit + CoreGraphics + CoreAudio 零依赖重构，仅 6 MB 离线运行。鼠标一动，今天的加场就开始了。
+        </p>
+
+        <div class="cta-row">
+          <a class="btn-primary" href="https://github.com/KaelZhang321/PawCursor-macOS/releases/latest">
+            <span>⬇</span>
+            <span data-i18n="cta_download">下载 macOS 版 (DMG / ZIP)</span>
+          </a>
+          <a class="btn-secondary" href="https://github.com/KaelZhang321/PawCursor-macOS" target="_blank" rel="noopener">
+            <span data-i18n="cta_github">查看 GitHub 源码</span>
+          </a>
+        </div>
+
+        <div class="meta-strip">
+          <span>🍎 macOS 13.0+ (Apple Silicon)</span>
+          <span data-i18n="meta_size">📦 仅 6.0 MB · ~50 MB 内存</span>
+          <span data-i18n="meta_key">⌨️ Option + P 随时呼出 Studio</span>
+          <span data-i18n="meta_test">✅ 51 角色 / 800 帧 / 120Hz 全量自测通过</span>
+        </div>
+
+        <div class="stage-shell">
+          <div class="stage-tabs" role="tablist" aria-label="Studio Preview Tabs">
+            <button class="stage-tab" role="tab" aria-selected="true" data-slide="0" data-i18n="tab_duo">双宠追逐</button>
+            <button class="stage-tab" role="tab" aria-selected="false" data-slide="1" data-i18n="tab_cat">12 花色 3D 小猫</button>
+            <button class="stage-tab" role="tab" aria-selected="false" data-slide="2" data-i18n="tab_bubu">23 款卜卜</button>
+            <button class="stage-tab" role="tab" aria-selected="false" data-slide="3" data-i18n="tab_five">五球同台 (暗色)</button>
+            <button class="stage-tab" role="tab" aria-selected="false" data-slide="4" data-i18n="tab_cursor">逗猫指针</button>
+          </div>
+          <div class="stage-frame" id="heroStage" title="点击放大查看高清截图">
+            <img data-slide-img="0" src="images/studio-duo.png" width="1476" height="975" fetchpriority="high" alt="PawCursor for macOS Studio 双宠模式预览">
+            <img data-slide-img="1" src="images/studio-cat.png" width="1476" height="975" fetchpriority="low" loading="lazy" hidden alt="PawCursor for macOS Studio 12 种花色小猫预览">
+            <img data-slide-img="2" src="images/studio-bubu.png" width="1476" height="975" fetchpriority="low" loading="lazy" hidden alt="PawCursor for macOS Studio 23 款卜卜预览">
+            <img data-slide-img="3" src="images/studio-five-dark.png" width="1476" height="975" fetchpriority="low" loading="lazy" hidden alt="PawCursor for macOS Studio 五球同台暗色模式预览">
+            <img data-slide-img="4" src="images/studio-cursor.png" width="1476" height="975" fetchpriority="low" loading="lazy" hidden alt="PawCursor for macOS Studio 逗猫指针与激光拖尾预览">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="companions">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="comp_title">今天谁陪你</h2>
+          <p data-i18n="comp_sub">51 款桌面伙伴一次收录，点击任意图片可放大查看原生 Retina 实机渲染效果。</p>
+        </div>
+
+        <div class="grid-2">
+          <article class="card">
+            <div class="card-top">
+              <h3 data-i18n="c_cat_t">3D 体积小猫</h3>
+              <span class="badge" data-i18n="c_cat_b">12 花色 × 16 动作</span>
+            </div>
+            <p data-i18n="c_cat_d">实时 3D 骨架 IK + CPU 体积毛发光栅化，支持 360° 丝滑转身、左右中键拍爪、摸头呼噜、洗脸、踩奶、飞扑与三连拍。</p>
+            <div class="card-shot" data-zoom="images/studio-cat-dark.png" data-caption="3D 体积小猫 · 12 种花色（暗色模式）">
+              <img src="images/studio-cat-dark.png" width="1476" height="975" loading="lazy" alt="12 种花色 3D 小猫暗色预览">
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <h3 data-i18n="c_bubu_t">卜卜公仔</h3>
+              <span class="badge" data-i18n="c_bubu_b">23 款造型</span>
+            </div>
+            <p data-i18n="c_bubu_d">车床 3D 法线与光照渲染引擎，经典橙卜支持左键落地露小牙、中键星星眼应援与右键比心，可跟随鼠标或固定在任意屏幕角落。</p>
+            <div class="card-shot" data-zoom="images/studio-bubu.png" data-caption="23 款卜卜造型图鉴">
+              <img src="images/studio-bubu.png" width="1476" height="975" loading="lazy" alt="23 款卜卜造型预览">
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <h3 data-i18n="c_five_t">五球同台人浪</h3>
+              <span class="badge" data-i18n="c_five_b">15 单体 + 1 整队</span>
+            </div>
+            <p data-i18n="c_five_d">兽球、冠球、信球、玛球、石球按鼠标方向接力起跳，落地后反方向安可回跳，右键五球齐比心，滚轮整队翻滚。</p>
+            <div class="card-shot" data-zoom="images/studio-five.png" data-caption="五球同台 · 15+1 编队预览">
+              <img src="images/studio-five.png" width="1476" height="975" loading="lazy" alt="五球同台浅色预览">
+            </div>
+          </article>
+
+          <article class="card">
+            <div class="card-top">
+              <h3 data-i18n="c_duo_t">双宠搭档</h3>
+              <span class="badge" data-i18n="c_duo_b">暹罗猫 × 经典橙卜</span>
+            </div>
+            <p data-i18n="c_duo_d">卜卜先跳、暹罗猫紧追；方向折返时卜卜自动预留净空从猫头顶优雅跃过，右键触发卜卜比心与小猫歪头联动。</p>
+            <div class="card-shot" data-zoom="images/studio-duo.png" data-caption="双宠模式 · 暹罗猫 × 经典橙卜">
+              <img src="images/studio-duo.png" width="1476" height="975" loading="lazy" alt="双宠追逐预览">
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="native">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="nat_title">专为 macOS 深度打磨</h2>
+          <p data-i18n="nat_sub">不是套壳浏览器，也不是重型游戏引擎——每一行窗口、渲染与音频代码都直调 macOS 原生框架。</p>
+        </div>
+        <div class="grid-3">
+          <div class="feat">
+            <div class="feat-icon">⚡</div>
+            <h3 data-i18n="f1_t">6 MB 极致轻量</h3>
+            <p data-i18n="f1_d">原生 arm64 Swift 编译，零第三方依赖，常驻仅约 50 MB 内存，静止与睡眠时自动降频节能。</p>
+          </div>
+          <div class="feat">
+            <div class="feat-icon">🖱️</div>
+            <h3 data-i18n="f2_t">完全穿透不挡工作</h3>
+            <p data-i18n="f2_d">无激活置顶透明 NSPanel（ignoresMouseEvents = true），全桌面与全屏空间随行，绝不抢焦点。</p>
+          </div>
+          <div class="feat">
+            <div class="feat-icon">🎥</div>
+            <h3 data-i18n="f3_t">开会录屏一键隐身</h3>
+            <p data-i18n="f3_d">调用 macOS 原生 NSWindow.sharingType = .none，共享屏幕、截图或录屏时伙伴自动隐形。</p>
+          </div>
+          <div class="feat">
+            <div class="feat-icon">✨</div>
+            <h3 data-i18n="f4_t">6 种逗猫指针 + 激光尾迹</h3>
+            <p data-i18n="f4_d">内置激光红点、小鱼干、毛线球、逗猫羽毛、小老鼠与自定义 PNG/ICNS 导入，SIP 安全免改系统文件。</p>
+          </div>
+          <div class="feat">
+            <div class="feat-icon">🔊</div>
+            <h3 data-i18n="f5_t">分组独立 CoreAudio 音效</h3>
+            <p data-i18n="f5_d">11 个原生 WAV + 5 个实时合成拟音，小猫 / 卜卜 / 五球 / 双宠各自独立记忆音量，静音零设备占用。</p>
+          </div>
+          <div class="feat">
+            <div class="feat-icon">🌍</div>
+            <h3 data-i18n="f6_t">5 国语言 & 深浅色自适应</h3>
+            <p data-i18n="f6_d">支持简中、繁中、English、日本語、한국어；Studio 面板自动跟随 macOS Light / Dark 外观。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="wrap">
+        <div class="section-head">
+          <h2 data-i18n="inst_title">安装与本地构建</h2>
+          <p data-i18n="inst_sub">三步即可在 Mac 上开场，也支持直接从源码编译并运行全量回归测试。</p>
+        </div>
+        <div class="install-grid">
+          <div class="box">
+            <h3 data-i18n="inst_user_t">直接安装运行</h3>
+            <ol class="steps">
+              <li data-i18n="inst_s1"><strong>下载安装包</strong>：在 GitHub Releases 获取 <code>PawCursor-2.0.0-macOS-arm64.dmg</code>，拖入「应用程序」文件夹。</li>
+              <li data-i18n="inst_s2"><strong>首次打开</strong>：因采用开源自签名，首次运行请右键 <code>PawCursor.app</code> →「打开」，或执行 <code>xattr -dr com.apple.quarantine /Applications/PawCursor.app</code>。</li>
+              <li data-i18n="inst_s3"><strong>随时呼出控制台</strong>：按 <kbd>Option</kbd> + <kbd>P</kbd> 或点击右上角菜单栏猫爪图标；按 <kbd>F2</kbd> 可为公仔取点固定位置。</li>
+              <li data-i18n="inst_s4"><strong>可选全局拍爪权限</strong>：如需在切换其他 App 时也响应左右中键拍爪与滚轮翻滚，请在「系统设置 → 隐私与安全性 → 辅助功能 / 输入监控」勾选 <code>PawCursor</code>。</li>
+            </ol>
+          </div>
+          <div class="box">
+            <h3 data-i18n="inst_dev_t">从源码构建 & 自测</h3>
+            <p style="margin:0;font-size:14px;color:var(--muted);" data-i18n="inst_dev_sub">需要 macOS 13.0+ 与 Xcode Command Line Tools（Swift 5.9+）：</p>
+            <pre><code>git clone https://github.com/KaelZhang321/PawCursor-macOS.git
+cd PawCursor-macOS
+./scripts/build_macos_app.sh
+./build/PawCursor.app/Contents/MacOS/PawCursor --test
+open build/PawCursor.app</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <p>
+        <strong>PawCursor for macOS 2.0.0</strong> ·
+        <a href="https://github.com/KaelZhang321/PawCursor-macOS" target="_blank" rel="noopener">GitHub</a> ·
+        <a href="https://github.com/KaelZhang321/PawCursor-macOS/releases" target="_blank" rel="noopener">Releases</a> ·
+        <a href="https://github.com/miniongk/PawCursor" target="_blank" rel="noopener" data-i18n="foot_upstream">原作 miniongk/PawCursor (Windows)</a>
+      </p>
+      <p data-i18n="foot_license">
+        程序代码遵循 MIT License；原作灵感来自 Bitan Paul 的 Cat Cursor。卜卜与五球角色形象、图鉴与衍生图像不在 MIT 代码许可范围内（详见仓库 NOTICE.txt）。
+      </p>
+    </div>
+  </footer>
+
+  <!-- Native modal lightbox with declarative closedby="any" + Safari fallback -->
+  <dialog id="lightbox" closedby="any" aria-labelledby="lightboxTitle">
+    <div class="dlg-bar">
+      <h2 id="lightboxTitle">预览</h2>
+      <form method="dialog">
+        <button class="dlg-close" type="submit" data-i18n="dlg_close">关闭 (Esc)</button>
+      </form>
+    </div>
+    <div class="dlg-body">
+      <img id="lightboxImg" src="" alt="">
+    </div>
+  </dialog>
+
+  <script>
+    (function () {
+      // 1. Two-state theme toggle synced via <meta name="color-scheme"> + localStorage + storage event
+      const meta = document.querySelector('meta[name="color-scheme"]');
+      const mqDark = window.matchMedia('(prefers-color-scheme: dark)');
+      const themeBtn = document.getElementById('themeBtn');
+
+      function currentRenderedScheme() {
+        const stored = meta.content;
+        if (stored === 'dark' || stored === 'light') return stored;
+        return mqDark.matches ? 'dark' : 'light';
+      }
+
+      themeBtn.addEventListener('click', () => {
+        const target = currentRenderedScheme() === 'dark' ? 'light' : 'dark';
+        const sys = mqDark.matches ? 'dark' : 'light';
+        try {
+          if (target === sys) {
+            localStorage.removeItem('color-scheme');
+            meta.content = 'light dark';
+          } else {
+            localStorage.setItem('color-scheme', target);
+            meta.content = target;
+          }
+        } catch (e) {
+          meta.content = target === sys ? 'light dark' : target;
+        }
+      });
+
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === 'color-scheme') {
+          meta.content = ev.newValue ?? 'light dark';
+        }
+      });
+
+      // 2. Hero interactive studio showcase tabs
+      const tabs = Array.from(document.querySelectorAll('.stage-tab'));
+      const imgs = Array.from(document.querySelectorAll('[data-slide-img]'));
+      let currentSlide = 0;
+
+      function selectSlide(idx) {
+        currentSlide = idx;
+        tabs.forEach((t, i) => t.setAttribute('aria-selected', String(i === idx)));
+        imgs.forEach((im, i) => { im.hidden = i !== idx; });
+      }
+      tabs.forEach((t) => {
+        t.addEventListener('click', () => selectSlide(Number(t.dataset.slide)));
+      });
+
+      // 3. Light-dismiss modal lightbox (closedby="any" + mandatory Safari fallback)
+      const dialog = document.getElementById('lightbox');
+      const dlgImg = document.getElementById('lightboxImg');
+      const dlgTitle = document.getElementById('lightboxTitle');
+
+      function openLightbox(src, caption) {
+        dlgImg.src = src;
+        dlgImg.alt = caption;
+        dlgTitle.textContent = caption;
+        dialog.showModal();
+      }
+
+      document.getElementById('heroStage').addEventListener('click', () => {
+        const activeImg = imgs[currentSlide];
+        if (activeImg) openLightbox(activeImg.src, activeImg.alt);
+      });
+
+      document.querySelectorAll('.card-shot').forEach((el) => {
+        el.addEventListener('click', () => {
+          openLightbox(el.dataset.zoom, el.dataset.caption || 'Preview');
+        });
+      });
+
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        dialog.addEventListener('click', (event) => {
+          if (event.target !== dialog) return;
+          const rect = dialog.getBoundingClientRect();
+          const inside =
+            rect.top <= event.clientY && event.clientY <= rect.top + rect.height &&
+            rect.left <= event.clientX && event.clientX <= rect.left + rect.width;
+          if (!inside) dialog.close();
+        });
+      }
+
+      // 4. Lightweight CN / EN toggle
+      const i18n = {
+        en: {
+          nav_companions: 'Companions',
+          nav_native: 'Native macOS',
+          nav_install: 'Install & Build',
+          theme_label: 'Theme',
+          hero_badge: 'PawCursor 2.0 · 100% Native Swift macOS Port',
+          hero_title: 'Bring a 3D Kitten, Bubu & Five Balls<br>to Your macOS Desktop',
+          hero_sub: 'Zero-dependency Swift + AppKit + CoreGraphics + CoreAudio port. Only 6 MB, completely offline — move your cursor to start the show.',
+          cta_download: 'Download for macOS (DMG / ZIP)',
+          cta_github: 'View Source on GitHub',
+          meta_size: '📦 Only 6.0 MB · ~50 MB RAM',
+          meta_key: '⌨️ Option + P opens Studio anytime',
+          meta_test: '✅ 51 Companions / 800 Frames / 120Hz Verified',
+          tab_duo: 'Duo Chase',
+          tab_cat: '12 Cat Coats',
+          tab_bubu: '23 Bubu Looks',
+          tab_five: 'All Five (Dark)',
+          tab_cursor: 'Toy Cursors',
+          comp_title: 'Who’s Joining You Today?',
+          comp_sub: 'All 51 desktop companions rendered natively on Retina displays. Click any preview to zoom in.',
+          c_cat_t: '3D Volumetric Kitten',
+          c_cat_b: '12 Coats × 16 Actions',
+          c_cat_d: 'Real-time 3D skeletal IK + CPU fur rasterization with 360° turns, left/right/middle swats, head-pet purrs, grooming, kneading, pounce, and triple swat.',
+          c_bubu_t: 'Bubu Figurines',
+          c_bubu_b: '23 Looks',
+          c_bubu_d: 'Lathed 3D-lit volumetric figurine engine. Classic orange Bubu grins on landing, flashes starry eyes on cheer, and sends hearts on right-click.',
+          c_five_t: 'Five-Ball Wave',
+          c_five_b: '15 Solo + 1 Group',
+          c_five_d: 'Middle-click to launch a five-ball relay wave toward your pointer, reverse for an encore, right-click for hearts, or scroll to tumble together.',
+          c_duo_t: 'Duo Partners',
+          c_duo_b: 'Siamese × Bubu',
+          c_duo_d: 'Bubu hops while the Siamese kitten chases — and vaults cleanly over the kitten’s head on reversals with synced hearts and head tilts.',
+          nat_title: 'Built Natively for macOS',
+          nat_sub: 'No Electron wrapper, no bloated engine runtime — every overlay, rasterizer, and audio cue runs directly on Apple frameworks.',
+          f1_t: '6 MB Footprint',
+          f1_d: 'Native Apple Silicon Swift binary with zero third-party dependencies, ~50 MB RAM, and adaptive idle sleep throttling.',
+          f2_t: '100% Click-Through',
+          f2_d: 'Non-activating transparent NSPanel across all Spaces and full-screen apps — never steals focus or blocks clicks.',
+          f3_t: 'Screen-Share Privacy',
+          f3_d: 'Uses native NSWindow.sharingType = .none so companions stay invisible in screenshots, recordings, and video calls.',
+          f4_t: '6 Toy Cursors + Laser Trail',
+          f4_d: 'Laser dot, dried fish, yarn ball, feather wand, toy mouse, and custom PNG/ICNS import via a SIP-safe floating cursor overlay.',
+          f5_t: 'Per-Group CoreAudio',
+          f5_d: '11 embedded WAVs + 5 real-time synthesized foley cues with independent volume per companion family.',
+          f6_t: '5 Languages & Auto Theme',
+          f6_d: 'Simplified Chinese, Traditional Chinese, English, Japanese, and Korean — automatically adapts to macOS Light & Dark modes.',
+          inst_title: 'Install & Build Locally',
+          inst_sub: 'Up and running in seconds, or compile & run the full automated test suite from source.',
+          inst_user_t: 'Quick Install',
+          inst_s1: '<strong>Download</strong>: Grab <code>PawCursor-2.0.0-macOS-arm64.dmg</code> from GitHub Releases and drag <code>PawCursor.app</code> to Applications.',
+          inst_s2: '<strong>First Launch</strong>: Right-click <code>PawCursor.app</code> → Open, or run <code>xattr -dr com.apple.quarantine /Applications/PawCursor.app</code>.',
+          inst_s3: '<strong>Open Studio</strong>: Press <kbd>Option</kbd> + <kbd>P</kbd> or click the paw icon in the menu bar. Press <kbd>F2</kbd> to pin figures anywhere.',
+          inst_s4: '<strong>Optional Global Clicks</strong>: Mouse tracking & hotkeys need zero permissions. For global paw swats in other apps, enable <code>PawCursor</code> in Privacy & Security → Accessibility / Input Monitoring.',
+          inst_dev_t: 'Build & Self-Test from Source',
+          inst_dev_sub: 'Requires macOS 13.0+ and Xcode Command Line Tools (Swift 5.9+):',
+          foot_upstream: 'Upstream miniongk/PawCursor (Windows)',
+          foot_license: 'Source code is MIT licensed; inspired by Bitan Paul’s Cat Cursor. Bubu & five-ball artwork is excluded from the MIT code license (see NOTICE.txt).',
+          dlg_close: 'Close (Esc)'
+        }
+      };
+
+      const zhCache = {};
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        zhCache[el.dataset.i18n] = el.innerHTML;
+      });
+
+      const langBtn = document.getElementById('langBtn');
+      let lang = 'zh';
+      langBtn.addEventListener('click', () => {
+        lang = lang === 'zh' ? 'en' : 'zh';
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+        langBtn.textContent = lang === 'zh' ? 'EN' : '中文';
+        const dict = lang === 'zh' ? zhCache : i18n.en;
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const val = dict[el.dataset.i18n];
+          if (val !== undefined) el.innerHTML = val;
+        });
+        imgs[0].src = lang === 'zh' ? 'images/studio-duo.png' : 'images/studio-duo-en.png';
+        imgs[1].src = lang === 'zh' ? 'images/studio-cat.png' : 'images/studio-cat-en.png';
+        imgs[2].src = lang === 'zh' ? 'images/studio-bubu.png' : 'images/studio-bubu-en.png';
+        imgs[3].src = lang === 'zh' ? 'images/studio-five-dark.png' : 'images/studio-five-en.png';
+      });
+    })();
+  </script>
+</body>
+</html>
