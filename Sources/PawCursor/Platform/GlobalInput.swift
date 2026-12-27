@@ -1,6 +1,8 @@
 import Foundation
 import AppKit
 import Carbon
+import CoreGraphics
+import IOKit.hid
 
 /// Global macOS desktop input monitor, Carbon `Option + P` global hotkey,
 /// and multi-screen top-left coordinate mapping (1:1 compatible with Windows virtual screen coordinates).
@@ -11,6 +13,13 @@ final class GlobalInput {
     private var localMonitor: Any?
     private var globalKeyMonitor: Any?
     private var localKeyMonitor: Any?
+    private var keyEventTap: CFMachPort?
+    private var keyRunLoopSource: CFRunLoopSource?
+    private var lastKeyMonitorCheck: CFAbsoluteTime = 0
+    private var hidManager: IOHIDManager?
+    private var hidKeyboardCount: Int = 0
+    private var tapReady: Bool = false
+    private var hidReady: Bool = false
     private var hotKeyRef: EventHotKeyRef?
     private var hotKeyHandler: EventHandlerRef?
 
@@ -26,6 +35,12 @@ final class GlobalInput {
     var onKeystroke: (() -> Void)?
     var isMonitoring: Bool { globalMonitor != nil }
     private(set) var hotkeyRegistered: Bool = false
+    /// True when keyboard rhythm monitoring is live (listen-only CGEventTap and/or raw HID keyboard).
+    var keyMonitorReady: Bool { tapReady || hidReady }
+    /// True when the raw HID hardware keyboard monitor is live (works even under Secure Event Input).
+    var hardwareKeyMonitorReady: Bool { hidReady }
+    /// Input Monitoring permission state for this process (listen-only event access).
+    static var inputMonitoringGranted: Bool { CGPreflightListenEventAccess() }
 
     // MARK: - Top-Left Coordinate System Helpers
 
@@ -104,13 +119,162 @@ final class GlobalInput {
         }
 
         // Privacy-safe keyboard activity monitor (keyDown rhythm only, payload ignored).
-        let keyMask: NSEvent.EventTypeMask = .keyDown
-        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: keyMask) { [weak self] _ in
-            self?.onKeystroke?()
+        // A listen-only CGEventTap is gated by the Input Monitoring permission, whereas
+        // NSEvent global key monitors silently require Accessibility instead.
+        installGlobalKeyTap(requestAccess: true)
+        if CGPreflightListenEventAccess() {
+            installHardwareKeyMonitor()
         }
+        let keyMask: NSEvent.EventTypeMask = .keyDown
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: keyMask) { [weak self] event in
             self?.onKeystroke?()
             return event
+        }
+    }
+
+    // MARK: - Raw HID Keyboard Monitor (IOHIDManager)
+
+    // Raw HID keyboard activity, gated by the Input Monitoring permission. Unlike CGEventTap
+    // and NSEvent global monitors, IOHIDManager still reports hardware keystrokes while another
+    // app holds Secure Event Input (e.g. terminals / Electron apps), so the rhythm keeps working.
+    // Privacy-safe: only the fact that the keyboard reported activity is used — usage, key
+    // codes and values are never read or stored.
+
+    private static let hidKeyValueCallback: IOHIDValueCallback = { context, _, _, _ in
+        guard let context else { return }
+        let input = Unmanaged<GlobalInput>.fromOpaque(context).takeUnretainedValue()
+        if Thread.isMainThread {
+            input.onKeystroke?()
+        } else {
+            DispatchQueue.main.async { input.onKeystroke?() }
+        }
+    }
+
+    private static let hidDeviceMatched: IOHIDDeviceCallback = { context, _, _, _ in
+        guard let context else { return }
+        let input = Unmanaged<GlobalInput>.fromOpaque(context).takeUnretainedValue()
+        input.hidKeyboardCount += 1
+        input.hidReady = true
+    }
+
+    private static let hidDeviceRemoved: IOHIDDeviceCallback = { context, _, _, _ in
+        guard let context else { return }
+        let input = Unmanaged<GlobalInput>.fromOpaque(context).takeUnretainedValue()
+        input.hidKeyboardCount = max(0, input.hidKeyboardCount - 1)
+        input.hidReady = input.hidKeyboardCount > 0
+    }
+
+    private func installHardwareKeyMonitor() {
+        guard hidManager == nil else { return }
+        let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
+        let matching: [String: Any] = [
+            kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop,
+            kIOHIDDeviceUsageKey: kHIDUsage_GD_Keyboard
+        ]
+        IOHIDManagerSetDeviceMatching(manager, matching as CFDictionary)
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        IOHIDManagerRegisterInputValueCallback(manager, GlobalInput.hidKeyValueCallback, context)
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, GlobalInput.hidDeviceMatched, context)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, GlobalInput.hidDeviceRemoved, context)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        let status = IOHIDManagerOpen(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        if status == kIOReturnSuccess {
+            hidManager = manager
+        } else {
+            IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+            hidReady = false
+        }
+    }
+
+    private func teardownHardwareKeyMonitor() {
+        guard let manager = hidManager else { return }
+        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
+        IOHIDManagerRegisterInputValueCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceMatchingCallback(manager, nil, nil)
+        IOHIDManagerRegisterDeviceRemovalCallback(manager, nil, nil)
+        IOHIDManagerClose(manager, IOOptionBits(kIOHIDOptionsTypeNone))
+        hidManager = nil
+        hidKeyboardCount = 0
+        hidReady = false
+    }
+
+    /// Called periodically from the main loop: if the user grants Input Monitoring
+    /// while the app is already running, swap the fallback for the live listen-only tap
+    /// and bring up the raw HID keyboard monitor.
+    func refreshKeyMonitorIfNeeded() {
+        guard !tapReady || !hidReady else { return }
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastKeyMonitorCheck >= 1.5 else { return }
+        lastKeyMonitorCheck = now
+        guard CGPreflightListenEventAccess() else { return }
+        if !tapReady {
+            if let gk = globalKeyMonitor {
+                NSEvent.removeMonitor(gk)
+                globalKeyMonitor = nil
+            }
+            if let tap = keyEventTap {
+                if let source = keyRunLoopSource {
+                    CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+                    keyRunLoopSource = nil
+                }
+                CGEvent.tapEnable(tap: tap, enable: false)
+                CFMachPortInvalidate(tap)
+                keyEventTap = nil
+            }
+            installGlobalKeyTap(requestAccess: false)
+        }
+        if !hidReady && hidManager == nil {
+            installHardwareKeyMonitor()
+        }
+    }
+
+    private func installGlobalKeyTap(requestAccess: Bool) {
+        lastKeyMonitorCheck = CFAbsoluteTimeGetCurrent()
+        if requestAccess && !CGPreflightListenEventAccess() {
+            // Ask the system to register this app under Input Monitoring (no-op if already listed).
+            _ = CGRequestListenEventAccess()
+        }
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let callback: CGEventTapCallBack = { _, type, event, refcon in
+            guard let refcon else { return Unmanaged.passUnretained(event) }
+            let input = Unmanaged<GlobalInput>.fromOpaque(refcon).takeUnretainedValue()
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let tap = input.keyEventTap { CGEvent.tapEnable(tap: tap, enable: true) }
+                return Unmanaged.passUnretained(event)
+            }
+            if type == .keyDown {
+                // Privacy-safe: the event payload, key codes and characters are never inspected.
+                if Thread.isMainThread {
+                    input.onKeystroke?()
+                } else {
+                    DispatchQueue.main.async { input.onKeystroke?() }
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }
+        if CGPreflightListenEventAccess(),
+           let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .tailAppendEventTap,
+            options: .listenOnly,
+            eventsOfInterest: mask,
+            callback: callback,
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ) {
+            keyEventTap = tap
+            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+            keyRunLoopSource = source
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            tapReady = true
+        } else {
+            // Fallback for users who granted Accessibility instead of Input Monitoring.
+            tapReady = false
+            if globalKeyMonitor == nil {
+                globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
+                    self?.onKeystroke?()
+                }
+            }
         }
     }
 
@@ -131,6 +295,17 @@ final class GlobalInput {
             NSEvent.removeMonitor(lk)
             localKeyMonitor = nil
         }
+        if let source = keyRunLoopSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+            keyRunLoopSource = nil
+        }
+        if let tap = keyEventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CFMachPortInvalidate(tap)
+            keyEventTap = nil
+        }
+        tapReady = false
+        teardownHardwareKeyMonitor()
         unregisterHotkey()
     }
 

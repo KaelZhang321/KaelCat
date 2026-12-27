@@ -108,7 +108,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // and plays on its own a fixed distance above the mouse cursor, so it never
     // covers the text line being typed. Only keystroke timing is observed.
     private static let typingLingerSeconds: Double = 2.5
-    private static let typingHoldDistance: Double = 176.0 // logical points above the cursor
+    private static let typingHoldDistance: Double = 88.0 // logical points above the cursor
     private static let typingMinClearance: Double = 72.0
     private static let typingTopMargin: Double = 56.0
     private static let typingSelfPlayActions = [
@@ -168,6 +168,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loadOptions()
         setupStatusItem()
         setupGlobalInput()
+        NSLog("PawCursor: keyboard rhythm monitor ready=%d, inputMonitoringGranted=%d",
+              globalInput.keyMonitorReady ? 1 : 0, GlobalInput.inputMonitoringGranted ? 1 : 0)
         applyCaptureAffinity()
         applyCursorToy()
 
@@ -932,6 +934,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         drawing = true
         defer { drawing = false }
 
+        globalInput.refreshKeyMonitorIfNeeded()
         let input = sampleLiveInput()
         let role = roster.current
 
