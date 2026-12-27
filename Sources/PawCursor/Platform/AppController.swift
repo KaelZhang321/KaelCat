@@ -104,6 +104,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var dragging: Bool = false
     private var demo: String = ""
 
+    // Typing companion mode: while the keyboard is being used, the kitten moves up
+    // and plays on its own a fixed distance above the mouse cursor, so it never
+    // covers the text line being typed. Only keystroke timing is observed.
+    private static let typingLingerSeconds: Double = 2.5
+    private static let typingHoldDistance: Double = 176.0 // logical points above the cursor
+    private static let typingMinClearance: Double = 72.0
+    private static let typingTopMargin: Double = 56.0
+    private static let typingSelfPlayActions = [
+        "wash", "knead", "earScratch", "peekBug", "stretch", "purr360", "pounce", "meow"
+    ]
+    private var lastKeystrokeTime: Double = -1e9
+    private var typingPlayTimer: Double = 0
+    private var typingPlayIndex: Int = -1
+
     private var seenActions = Set<String>()
 
     private var configDir: URL {
@@ -340,8 +354,90 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self, !self.menuOpen else { return }
             self.toggleStudio()
         }
+        globalInput.onKeystroke = { [weak self] in
+            guard let self else { return }
+            let now = self.elapsed()
+            if Thread.isMainThread {
+                self.noteKeystroke(at: now)
+            } else {
+                DispatchQueue.main.async { [weak self] in self?.noteKeystroke(at: now) }
+            }
+        }
         globalInput.start()
         globalInput.registerOptionPHotkey()
+    }
+
+    // MARK: - Typing Companion Mode
+
+    /// Records keyboard activity (keystroke rhythm only — never key content).
+    private func noteKeystroke(at now: Double) {
+        let wasTyping = isTypingMode(now: now)
+        lastKeystrokeTime = now
+        if !wasTyping {
+            typingPlayTimer = 0
+            typingPlayIndex = -1
+        }
+    }
+
+    private func isTypingMode(now: Double) -> Bool {
+        let since = now - lastKeystrokeTime
+        return since >= 0 && since <= AppController.typingLingerSeconds
+    }
+
+    private func resetTypingMode() {
+        lastKeystrokeTime = -1e9
+        typingPlayTimer = 0
+        typingPlayIndex = -1
+    }
+
+    /// Where the kitten should hang out while the user is typing: a fixed distance
+    /// straight above the mouse cursor, kept inside the visible work area and always
+    /// above the cursor line so the text being typed stays visible.
+    static func typingAnchor(for pointer: CGPoint) -> CGPoint {
+        let work = GlobalInput.workAreaTopLeft(forTopLeft: pointer)
+        let desired = pointer.y - CGFloat(typingHoldDistance)
+        let keepAbove = pointer.y - CGFloat(typingMinClearance)
+        let topLimit = work.minY + CGFloat(typingTopMargin)
+        var y = desired
+        if y < topLimit {
+            // Near the top edge: hug the visible top, but never drop below the cursor line.
+            y = max(work.minY + 6.0, min(topLimit, keepAbove))
+        }
+        let minX = work.minX + 60.0
+        let maxX = max(minX, work.maxX - 60.0)
+        let x = min(max(pointer.x, minX), maxX)
+        return CGPoint(x: x, y: y)
+    }
+
+    /// Applies typing companion mode to a frame sample. Returns the sample unchanged
+    /// when the keyboard is idle.
+    private func typingAdjusted(_ input: FrameSample, dt: Double) -> FrameSample {
+        guard isTypingMode(now: input.time) else { return input }
+        var adjusted = input
+        adjusted.pointer = AppController.typingAnchor(for: input.pointer)
+        if let play = nextTypingSelfPlay(dt: dt) {
+            adjusted.demo = play
+        }
+        return adjusted
+    }
+
+    /// Periodically queues a playful solo action while the kitten is settled above the cursor.
+    /// Resting, napping and already-playing states all count as settled so the kitten keeps
+    /// itself entertained for the whole typing session (a sleeping kitten is gently woken to play).
+    private func nextTypingSelfPlay(dt: Double) -> String? {
+        let calm = kitten.action == "idle" || kitten.action == "sit" ||
+            kitten.action == "lieDown" || kitten.action == "sleep"
+        guard calm, kitten.path.screenSpeed < 25.0 else { return nil }
+        typingPlayTimer -= dt
+        guard typingPlayTimer <= 0 else { return nil }
+        typingPlayTimer = Double.random(in: 3.4...6.2)
+        let pool = AppController.typingSelfPlayActions
+        var idx = Int.random(in: 0..<pool.count)
+        if idx == typingPlayIndex && pool.count > 1 {
+            idx = (idx + 1) % pool.count
+        }
+        typingPlayIndex = idx
+        return pool[idx]
     }
 
     // MARK: - Wiring Studio & Companions
@@ -645,6 +741,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dragging = false
         demo = ""
         anchor = GlobalInput.cursorTopLeft()
+        resetTypingMode()
     }
 
     private func withdraw() {
@@ -857,7 +954,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         ready = true
 
-        let pose = renderCat(liveInput)
+        // While the user is typing, the kitten plays a fixed distance above the cursor
+        // (leaving the text line clear); the real cursor still drives laser/toys below.
+        let pose = renderCat(typingAdjusted(liveInput, dt: liveInput.dt))
         if paused || !ready { return }
 
         effects.step(pose.state, liveInput.time, coat == 1, pose.hit, pose.voice, pose.motionCue)
@@ -1075,6 +1174,101 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
 
+            // 6.5. Typing companion mode: keyboard-active kitten plays above the cursor, clearing the text line
+            let typingApp = AppController(testMode: true)
+            let typingArea = GlobalInput.virtualScreenTopLeft()
+            typingApp.area = typingArea
+            typingApp.dpi = 1.0
+            typingApp.scale = 1.16
+            typingApp.coat = 1
+            typingApp.selected = 1
+            typingApp.createCatSurface()
+
+            let workArea = GlobalInput.workAreaTopLeft(forTopLeft: CGPoint(x: typingArea.midX, y: typingArea.midY))
+            let typingPointer = CGPoint(x: workArea.midX, y: workArea.midY + 40.0)
+            let expectedAnchor = CGPoint(x: typingPointer.x, y: typingPointer.y - CGFloat(AppController.typingHoldDistance))
+            let anchor = AppController.typingAnchor(for: typingPointer)
+            if abs(anchor.x - expectedAnchor.x) > 0.001 || abs(anchor.y - expectedAnchor.y) > 0.001 {
+                throw MotionChecks.CheckError(message: "Typing anchor should sit a fixed distance straight above the cursor, got \(anchor) for \(typingPointer)")
+            }
+            if anchor.y >= typingPointer.y {
+                throw MotionChecks.CheckError(message: "Typing anchor must stay above the cursor")
+            }
+            let nearTopPointer = CGPoint(x: workArea.midX, y: workArea.minY + 110.0)
+            let nearTopAnchor = AppController.typingAnchor(for: nearTopPointer)
+            if nearTopAnchor.y > nearTopPointer.y - 60.0 || nearTopAnchor.y < workArea.minY {
+                throw MotionChecks.CheckError(message: "Near-top typing anchor must stay visible and above the cursor, got \(nearTopAnchor)")
+            }
+            let edgePointer = CGPoint(x: workArea.minX + 4.0, y: typingPointer.y)
+            let edgeAnchor = AppController.typingAnchor(for: edgePointer)
+            if edgeAnchor.x < workArea.minX + 59.0 || edgeAnchor.x > workArea.maxX {
+                throw MotionChecks.CheckError(message: "Typing anchor must stay inside the work area horizontally, got \(edgeAnchor)")
+            }
+
+            let playStates = Set(AppController.typingSelfPlayActions)
+                .union(["wash", "knead", "earScratch", "peekBug", "purr360", "pounce", "meow"])
+            var seenTypingPlay = Set<String>()
+            var allTypingStates: [String: Int] = [:]
+            var minTextClearance = Double.infinity
+            var maxAnchorError = 0.0
+            let typingStart = 1.0
+            let frameDt = 0.04
+            typingApp.noteKeystroke(at: typingStart)
+            for i in 0..<500 { // 20 simulated seconds of uninterrupted typing
+                let t = typingStart + Double(i) * frameDt
+                if i % 25 == 0 { typingApp.noteKeystroke(at: t) }
+                var sample = FrameSample()
+                sample.time = t
+                sample.dt = frameDt
+                sample.pointer = typingPointer
+                sample.reset = (i == 0)
+                let catInput = typingApp.typingAdjusted(sample, dt: frameDt)
+                _ = typingApp.renderCat(catInput)
+                if t >= typingStart + 7.0 {
+                    allTypingStates[typingApp.kitten.state, default: 0] += 1
+                    if playStates.contains(typingApp.kitten.state) { seenTypingPlay.insert(typingApp.kitten.state) }
+                    let anchorFrameY = Double(anchor.y - typingArea.minY)
+                    maxAnchorError = max(maxAnchorError, abs(typingApp.kitten.y - anchorFrameY))
+                    if let buf = typingApp.catBuffer {
+                        var maxRow = -1
+                        for y in stride(from: buf.height - 1, through: 0, by: -1) {
+                            var opaque = false
+                            for x in 0..<buf.width where ((buf.pixels[y * buf.width + x] >> 24) & 0xFF) > 24 {
+                                opaque = true
+                                break
+                            }
+                            if opaque { maxRow = y; break }
+                        }
+                        let bottomFrameY = (typingApp.kitten.y - Double(typingApp.side) * 0.7) + Double(maxRow)
+                        let cursorFrameY = Double(typingPointer.y - typingArea.minY)
+                        minTextClearance = min(minTextClearance, cursorFrameY - bottomFrameY)
+                    }
+                }
+            }
+            if maxAnchorError > 80.0 {
+                throw MotionChecks.CheckError(message: "Typing kitten should settle above the cursor, got error \(maxAnchorError)")
+            }
+            if minTextClearance < 60.0 {
+                throw MotionChecks.CheckError(message: "Typing kitten must not cover the cursor text line (clearance=\(minTextClearance))")
+            }
+            if seenTypingPlay.count < 2 {
+                throw MotionChecks.CheckError(message: "Typing kitten should play by itself above the cursor (played \(seenTypingPlay), states \(allTypingStates))")
+            }
+            // Keyboard idle past the linger window: the kitten returns to the real cursor.
+            let cursorFrameY = Double(typingPointer.y - typingArea.minY)
+            for i in 0..<300 {
+                let t = typingStart + 20.0 + Double(i) * frameDt
+                var sample = FrameSample()
+                sample.time = t
+                sample.dt = frameDt
+                sample.pointer = typingPointer
+                let catInput = typingApp.typingAdjusted(sample, dt: frameDt)
+                _ = typingApp.renderCat(catInput)
+            }
+            if abs(typingApp.kitten.y - cursorFrameY) > 90.0 {
+                throw MotionChecks.CheckError(message: "Kitten should return to the cursor after typing stops (y=\(typingApp.kitten.y), cursor=\(cursorFrameY))")
+            }
+
             // 7. StudioWindow headless snapshots across all 5 locales, 4 tabs, light & dark modes, 1.0x..2.0x DPI
             let testDpis: [Float] = [1.0, 1.25, 1.5, 1.75, 2.0]
             let snapDir = ProcessInfo.processInfo.environment["PAWCURSOR_SNAPSHOT_DIR"]
@@ -1149,6 +1343,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("PASS: 800 frames / 12 coats / 16 actions / 3 timed paw hits / 11 embedded cues")
             print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
             print("PASS: 6 procedural CursorToys + 5-locale StudioWindow snapshots (light/dark, 1.0x-2.0x DPI) in \(ms) ms")
+            print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")
             return 0
         } catch {
             fputs("TEST FAILED: \(error)\n", stderr)

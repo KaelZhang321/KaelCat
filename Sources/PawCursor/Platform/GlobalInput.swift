@@ -9,6 +9,8 @@ final class GlobalInput {
 
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var globalKeyMonitor: Any?
+    private var localKeyMonitor: Any?
     private var hotKeyRef: EventHotKeyRef?
     private var hotKeyHandler: EventHandlerRef?
 
@@ -19,6 +21,9 @@ final class GlobalInput {
 
     var onHotkeyToggleStudio: (() -> Void)?
     var onAltMiddleClick: (() -> Void)?
+    /// Fired on the rhythm of keyboard input only (privacy-safe: the event payload,
+    /// key codes and characters are never inspected).
+    var onKeystroke: (() -> Void)?
     var isMonitoring: Bool { globalMonitor != nil }
     private(set) var hotkeyRegistered: Bool = false
 
@@ -97,6 +102,16 @@ final class GlobalInput {
             self?.handleEvent(event)
             return event
         }
+
+        // Privacy-safe keyboard activity monitor (keyDown rhythm only, payload ignored).
+        let keyMask: NSEvent.EventTypeMask = .keyDown
+        globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: keyMask) { [weak self] _ in
+            self?.onKeystroke?()
+        }
+        localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: keyMask) { [weak self] event in
+            self?.onKeystroke?()
+            return event
+        }
     }
 
     func stop() {
@@ -107,6 +122,14 @@ final class GlobalInput {
         if let l = localMonitor {
             NSEvent.removeMonitor(l)
             localMonitor = nil
+        }
+        if let gk = globalKeyMonitor {
+            NSEvent.removeMonitor(gk)
+            globalKeyMonitor = nil
+        }
+        if let lk = localKeyMonitor {
+            NSEvent.removeMonitor(lk)
+            localKeyMonitor = nil
         }
         unregisterHotkey()
     }

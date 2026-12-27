@@ -53,6 +53,7 @@ On the desktop, clicks pass straight through the overlay to apps underneath.
 - **Retina HiDPI & Multi-Monitor**: Renders natively at display `backingScaleFactor` across multi-monitor macOS desktops.
 - **Screen Sharing Privacy**: Uses native `NSWindow.sharingType = .none` to stay invisible during screenshots and video calls.
 - **SIP-Safe Toy Cursors & Laser Trail**: Procedural Laser Dot, Dried Fish, Yarn Ball, Feather Wand, Toy Mouse, and custom PNG/ICNS import rendered via a zero-latency click-through cursor overlay + native `NSCursor` inside Studio.
+- **Typing Companion Mode**: While you type in any app, the kitten hops to a spot straight above the mouse cursor (~176 pt) and plays by itself (face wash, kneading, butterfly batting, stretch, spins…), so the text line you are editing stays clear. It returns to the cursor about 2.5 s after the keyboard goes idle. Global keyboard activity needs `PawCursor` enabled under System Settings → Privacy & Security → Input Monitoring.
 - **5 Languages & Auto Dark Mode**: Simplified Chinese, Traditional Chinese, English, Japanese, and Korean; follows macOS Light/Dark appearance automatically.
 
 ---
