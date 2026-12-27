@@ -24,7 +24,7 @@
 
 **macOS 13.0+ (Apple Silicon)** · Standalone Native App (~6 MB) · Fully Offline
 
-1. Download `PawCursor-2.0.0-macOS-arm64.dmg` (or `.zip`) from [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases).
+1. Download `PawCursor-2.1.0-macOS-arm64.dmg` (or `.zip`) from [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases).
 2. Drag `PawCursor.app` into **Applications** and open it.
    > For ad-hoc signed builds, if macOS warns about an unidentified developer on first launch, right-click `PawCursor.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/PawCursor.app`.
 3. Press <kbd>Option</kbd> + <kbd>P</kbd> (or click the paw icon in the macOS menu bar) to toggle **PawCursor Studio**.
@@ -54,6 +54,7 @@ On the desktop, clicks pass straight through the overlay to apps underneath.
 - **Screen Sharing Privacy**: Uses native `NSWindow.sharingType = .none` to stay invisible during screenshots and video calls.
 - **SIP-Safe Toy Cursors & Laser Trail**: Procedural Laser Dot, Dried Fish, Yarn Ball, Feather Wand, Toy Mouse, and custom PNG/ICNS import rendered via a zero-latency click-through cursor overlay + native `NSCursor` inside Studio.
 - **Typing Companion Mode**: While you type in any app, the kitten hops to a spot straight above the mouse cursor (~88 pt) and plays by itself (face wash, kneading, butterfly batting, stretch, spins…), so the text line you are editing stays clear. It returns to the cursor about 2.5 s after the keyboard goes idle. Global keyboard activity needs `PawCursor` enabled under System Settings → Privacy & Security → Input Monitoring.
+- **Random Quip Bubbles**: Every 35–80 seconds or so the kitten pops a thought balloon above its head with one snarky line, holds it for 4–6 seconds, then fades it out — and it steps aside while you type so the text line stays clear. Toggle it under **Studio → Settings → Cat quips**, or click **Edit quips** and type your own, **one phrase per line (press Return to separate)**; save an empty list or hit **Restore defaults** to bring back the built-in 100 lines. Custom lines live in `~/Library/Application Support/PawCursorFusion/quips.txt`.
 - **5 Languages & Auto Dark Mode**: Simplified Chinese, Traditional Chinese, English, Japanese, and Korean; follows macOS Light/Dark appearance automatically.
 
 ---

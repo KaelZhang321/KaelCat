@@ -83,6 +83,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var hideFromCapture: Bool = true
     private var laserTrail: Bool = true
     private var toyReaction: Bool = true
+    private var quipsEnabled: Bool = true
+    private var quipLines: [String] = Quips.defaultLines
+    private var quipQueue: [String] = []
+    private var currentQuip: String? = nil
+    private var lastQuip: String? = nil
+    private var quipStart: Double = 0
+    private var quipDuration: Double = 4.2
+    private var nextQuipAt: Double = 0
+    private var quipBubble: QuipBubble?
 
     private var paused: Bool = false
     private var ready: Bool = false
@@ -127,6 +136,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     private var configFile: URL { configDir.appendingPathComponent("settings.txt") }
     private var partnerFile: URL { configDir.appendingPathComponent("partners.txt") }
+    private var quipFile: URL { configDir.appendingPathComponent("quips.txt") }
 
     init(testMode: Bool = false, openOnLaunch: Bool = false, startOnDesktop: Bool = false) {
         self.testMode = testMode
@@ -163,6 +173,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         catOverlay = DesktopOverlayWindow(title: "PawCursor")
         pocketOverlay = DesktopOverlayWindow(title: "PawCursor · Partners")
         laserOverlay = LaserOverlay()
+        quipBubble = QuipBubble()
 
         connectPartners()
         loadOptions()
@@ -224,6 +235,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         laserOverlay?.dispose()
         catOverlay?.dispose()
         pocketOverlay?.dispose()
+        quipBubble?.dispose()
+        quipBubble = nil
         studio.dispose()
         effects.dispose()
         Pocket.Art.release()
@@ -504,6 +517,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onQuipsToggled = { [weak self] in
+            guard let self else { return }
+            self.quipsEnabled.toggle()
+            if !self.quipsEnabled {
+                self.currentQuip = nil
+                self.quipBubble?.hide()
+            }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onEditQuipsRequested = { [weak self] in
+            self?.editQuips()
+        }
         studio.onYarnToggled = { [weak self] in
             guard let self else { return }
             self.yarn.toggle()
@@ -554,7 +580,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             laserTrail: laserTrail,
             toyReaction: toyReaction,
             customCursorPath: customCursorPath,
-            dpi: monitorDpi
+            dpi: monitorDpi,
+            quipsEnabled: quipsEnabled,
+            quipCount: quipLines.count
         )
     }
 
@@ -640,7 +668,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 hideFromCapture ? "1" : "0",
                 String(cursorToy),
                 laserTrail ? "1" : "0",
-                toyReaction ? "1" : "0"
+                toyReaction ? "1" : "0",
+                quipsEnabled ? "1" : "0"
             ].joined(separator: ",")
             let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
             try Roster.atomicWrite(file: configFile, text: body)
@@ -672,6 +701,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if vals.count >= 7, vals[6] >= 0, vals[6] < CursorToys.count { cursorToy = vals[6] }
                     if vals.count >= 8 { laserTrail = vals[7] != 0 }
                     if vals.count >= 9 { toyReaction = vals[8] != 0 }
+                    if vals.count >= 10 { quipsEnabled = vals[9] != 0 }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -685,6 +715,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
+        quipLines = Quips.load(from: quipFile)
         loadPartners(volume: volume)
         useSound(roster.active)
     }
@@ -748,6 +779,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func withdraw() {
         ready = false
+        currentQuip = nil
+        quipBubble?.hide()
         catOverlay?.hide()
         pocketOverlay?.hide()
         laserOverlay?.hideOverlay()
@@ -988,6 +1021,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             pocketOverlay?.hide()
         }
+        updateQuip(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
 
         if liveInput.time > raiseTime && !studio.isVisible && pose.state != "roll" {
             catOverlay?.raiseToTop()
@@ -1001,6 +1035,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func renderCompanions(input: FrameSample) {
+        if currentQuip != nil {
+            currentQuip = nil
+            quipBubble?.hide()
+        }
         let role = roster.current
         let anchorPt = role.isFixed ? role.pin : input.pointer
         let pointer = Pocket.Vec(Double(input.pointer.x), Double(input.pointer.y))
@@ -1061,6 +1099,90 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         let nextMs: Double = (companions.actors.sleeping && companions.calm) ? 64 : (companions.calm ? 32 : 10)
         scheduleTimer(intervalMs: nextMs)
+    }
+
+    // MARK: - Random Quips (speech bubble above the kitten)
+
+    /// Shows randomly chosen quip lines every so often, one at a time. Pauses while the
+    /// user is typing (so the bubble never sits on top of the text line), while paused,
+    /// or when the feature is switched off in Studio.
+    private func updateQuip(now: Double, typing: Bool) {
+        guard !testMode, let bubble = quipBubble else { return }
+        if !quipsEnabled || typing || paused || quipLines.isEmpty {
+            if currentQuip != nil {
+                currentQuip = nil
+                bubble.hide()
+            }
+            if quipsEnabled && nextQuipAt < now + 6 {
+                nextQuipAt = now + Double.random(in: 16...34)
+            }
+            return
+        }
+        if let text = currentQuip {
+            let t = now - quipStart
+            if t >= quipDuration {
+                currentQuip = nil
+                bubble.hide()
+                nextQuipAt = now + Double.random(in: 35...80)
+                return
+            }
+            let fadeIn = 0.22, fadeOut = 0.50
+            var alpha = 1.0
+            if t < fadeIn {
+                alpha = Ease.smooth(t / fadeIn)
+            } else if t > quipDuration - fadeOut {
+                alpha = max(0, Ease.smooth((quipDuration - t) / fadeOut))
+            }
+            let grow = Ease.smooth(min(1, max(0, t / 0.26)))
+            let pop = 0.80 + 0.20 * grow
+            let lift = -3.0 * Ease.smooth(min(1, t / quipDuration))
+            let anchorX = area.minX + CGFloat(kitten.x) / dpi
+            let anchorY = area.minY + CGFloat(kitten.y) / dpi - 104 * CGFloat(scale) + CGFloat(lift)
+            bubble.present(
+                text: text,
+                anchor: CGPoint(x: anchorX, y: anchorY),
+                alpha: alpha,
+                scale: pop,
+                screen: area,
+                hideFromCapture: hideFromCapture
+            )
+            return
+        }
+        if nextQuipAt == 0 {
+            nextQuipAt = now + Double.random(in: 9...18)
+        }
+        guard now >= nextQuipAt else { return }
+        // Shuffle bag: every phrase appears once before any repeats, and never twice in a row.
+        if quipQueue.isEmpty {
+            quipQueue = quipLines.shuffled()
+            if quipLines.count > 1, let last = lastQuip, quipQueue.last == last {
+                quipQueue.swapAt(0, quipQueue.count - 1)
+            }
+        }
+        let line = quipQueue.removeLast()
+        lastQuip = line
+        currentQuip = line
+        quipStart = now
+        quipDuration = Ease.bound(3.6 + Double(line.count) * 0.07, 3.8, 6.2)
+    }
+
+    private func editQuips() {
+        if testMode { return }
+        guard let edited = QuipBubble.presentEditor(lines: quipLines, lang: lang) else {
+            syncStudio()
+            return
+        }
+        quipLines = edited
+        do {
+            try Quips.save(edited, to: quipFile)
+        } catch {
+            NSLog("PawCursor: failed to save quips: %@", error.localizedDescription)
+        }
+        quipQueue = []
+        currentQuip = nil
+        quipBubble?.hide()
+        nextQuipAt = elapsed() + 2.0
+        syncStudio()
     }
 
     // MARK: - Complete Headless `--test` Regression Harness (1:1 Port of Desktop.cs --test)
@@ -1272,6 +1394,36 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 throw MotionChecks.CheckError(message: "Kitten should return to the cursor after typing stops (y=\(typingApp.kitten.y), cursor=\(cursorFrameY))")
             }
 
+            // 6b. Random quips: built-in list + editor parsing (one phrase per Return)
+            if Quips.defaultLines.count != 100 {
+                throw MotionChecks.CheckError(message: "Expected 100 default quips, got \(Quips.defaultLines.count)")
+            }
+            for line in Quips.defaultLines where line.isEmpty || line.count > Quips.maxLineLength {
+                throw MotionChecks.CheckError(message: "Invalid default quip: \(line)")
+            }
+            if Set(Quips.defaultLines).count != Quips.defaultLines.count {
+                throw MotionChecks.CheckError(message: "Duplicate default quips")
+            }
+            let longLine = String(repeating: "长", count: 120)
+            let parsedQuips = Quips.normalize(" 第一句 \n\n第二句\r\n第一句\n   \n" + longLine + "\n")
+            if parsedQuips.count != 3 || parsedQuips[0] != "第一句" || parsedQuips[1] != "第二句" || parsedQuips[2].count != Quips.maxLineLength {
+                throw MotionChecks.CheckError(message: "Quips.normalize failed: \(parsedQuips)")
+            }
+            let tmpQuip = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pawcursor-quip-test.txt")
+            try? FileManager.default.removeItem(at: tmpQuip)
+            if Quips.load(from: tmpQuip) != Quips.defaultLines {
+                throw MotionChecks.CheckError(message: "Missing quip file should fall back to defaults")
+            }
+            try Quips.save(["自定义一句", "第二句"], to: tmpQuip)
+            if Quips.load(from: tmpQuip) != ["自定义一句", "第二句"] {
+                throw MotionChecks.CheckError(message: "Quip file round-trip failed")
+            }
+            try Quips.save([], to: tmpQuip)
+            if Quips.load(from: tmpQuip) != Quips.defaultLines {
+                throw MotionChecks.CheckError(message: "Saving an empty list should restore defaults")
+            }
+            try? FileManager.default.removeItem(at: tmpQuip)
+
             // 7. StudioWindow headless snapshots across all 5 locales, 4 tabs, light & dark modes, 1.0x..2.0x DPI
             let testDpis: [Float] = [1.0, 1.25, 1.5, 1.75, 2.0]
             let snapDir = ProcessInfo.processInfo.environment["PAWCURSOR_SNAPSHOT_DIR"]
@@ -1347,6 +1499,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
             print("PASS: 6 procedural CursorToys + 5-locale StudioWindow snapshots (light/dark, 1.0x-2.0x DPI) in \(ms) ms")
             print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")
+            print("PASS: random quips — 100 built-in lines, one phrase per Return, file round-trip, empty list restores defaults")
             return 0
         } catch {
             fputs("TEST FAILED: \(error)\n", stderr)

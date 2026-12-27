@@ -20,11 +20,13 @@
 
 ## 快速開始
 
-1. 前往 [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases) 下載 `PawCursor-2.0.0-macOS-arm64.dmg`（或 `.zip`）。
+1. 前往 [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases) 下載 `PawCursor-2.1.0-macOS-arm64.dmg`（或 `.zip`）。
 2. 將 `PawCursor.app` 拖入「應用程式」資料夾並啟動（若系統提示未驗證開發者，請右鍵選「打開」或執行 `xattr -dr com.apple.quarantine /Applications/PawCursor.app`）。
 3. 按 <kbd>Option</kbd> + <kbd>P</kbd> 或點擊右上角選單列貓爪圖示開啟控制台。
 4. 若想在切換其他視窗時仍能感應全局左右鍵與滾輪拍爪，請於「系統設定 → 隱私權與安全性 → 輔助使用 / 輸入監控」勾選 `PawCursor`。
 5. 打字時小貓會自動移到滑鼠游標正上方約 88pt 處自己玩耍，不遮擋正在輸入的文字；鍵盤停下約 2.5 秒後回到游標旁（其他 App 前台時生效需開啟「輸入監控」權限）。
+
+6. 小貓會不定時（約 35–80 秒一次）在頭頂冒出一個語錄氣泡，每次一句、約 4–6 秒後淡出；打字時自動讓位。可在 **Studio → 設定 → 小貓語錄** 開關，點「編輯語錄」以**每行一句（Enter 換行）**替換成自己的話，留空儲存或「恢復預設」還原內建 100 句。
 
 ## 從原始碼建置與測試
 

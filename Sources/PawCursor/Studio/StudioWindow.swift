@@ -35,6 +35,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var toyReaction: Bool = true
         var customCursorPath: String = ""
         var dpi: Float = 1.0
+        var quipsEnabled: Bool = true
+        var quipCount: Int = Quips.defaultLines.count
     }
 
     // Callbacks (closures matching C# events)
@@ -49,6 +51,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onCustomCursorRequested: (() -> Void)?
     var onLaserTrailToggled: (() -> Void)?
     var onToyReactionToggled: (() -> Void)?
+    var onQuipsToggled: (() -> Void)?
+    var onEditQuipsRequested: (() -> Void)?
     var onVolumePicked: ((Int) -> Void)?
     var onYarnToggled: (() -> Void)?
     var onCaptureHideToggled: (() -> Void)?
@@ -824,6 +828,10 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             onLaserTrailToggled?()
         case "toyReaction":
             onToyReactionToggled?()
+        case "quips":
+            onQuipsToggled?()
+        case "editQuips":
+            onEditQuipsRequested?()
         case "vol":
             onVolumePicked?(idx)
         case "yarn":

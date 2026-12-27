@@ -24,7 +24,7 @@
 
 **macOS 13.0+ (Apple Silicon)** · 原生 Swift 独立 App（6 MB）· 完全离线
 
-1. 在 [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases) 下载最新版本的 `PawCursor-2.0.0-macOS-arm64.dmg`（或 `.zip`）。
+1. 在 [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases) 下载最新版本的 `PawCursor-2.1.0-macOS-arm64.dmg`（或 `.zip`）。
 2. 打开 `.dmg` 将 `PawCursor.app` 拖入「应用程序」文件夹，双击启动。
    > 若首次启动提示「无法验证开发者」，请右键 `PawCursor.app` → 点击「打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/PawCursor.app`。
 3. 按 <kbd>Option</kbd> + <kbd>P</kbd>（或点击右上角菜单栏猫爪图标）随时呼出 / 收起 **PawCursor Studio** 控制台。
@@ -82,6 +82,7 @@
 </div>
 
 - **打字不挡字**：在任意 App 里敲键盘时，小猫会自动搬到鼠标光标正上方约 88pt 处自己玩耍（洗脸、踩奶、扑蝴蝶、伸懒腰、转圈等），键盘停下约 2.5 秒后回到光标旁。在其他 App 前台时生效需在「系统设置 → 隐私与安全性 → 输入监控」中勾选 `PawCursor`。
+- **小猫语录气泡**：小猫会不定时（约 35–80 秒一次）在头顶冒一句搞怪语录，每次只显示一句、约 4–6 秒后淡出，30/60/120Hz 帧率下都不影响追逐。打字时自动让位，不会挡住正在输入的文字。打开 **Studio → 设置 → 小猫语录** 可开关，点「编辑语录」按**每行一句（回车换行）**替换成你自己的话；留空保存或点「恢复默认」即可还原内置 100 句（自定义内容保存在 `~/Library/Application Support/PawCursorFusion/quips.txt`）。
 - **固定位置**：卜卜和五球可跟随鼠标，也可固定在四角或任意自选坐标。打开控制台后把鼠标移到目标点（不要点击），按 <kbd>F2</kbd> 取点，再按 <kbd>Enter</kbd> 确认。
 - **切回上一位**：右键点击右上角菜单栏猫爪图标，选「切回」。
 - **听不到声音？**：点击预览区右上角音量数字。小猫、卜卜、五球和双宠各记一份独立音量，请确认当前组别未静音且未处于暂停状态。

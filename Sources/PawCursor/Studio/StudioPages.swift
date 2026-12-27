@@ -253,20 +253,31 @@ extension StudioWindow {
     }
 
     func options(_ g: CGContext) {
-        write(g, words.audio + "   ·   " + words.families[family], Self.r(Self.rx, 144, Self.rw - 185, 34), 15, ink, bold: true, left: true)
-        btn(g, Self.r(Self.rx + 379, 145, 170, 33), book.muted ? words.soundOn : words.muteAll, "mute", 0, on: book.muted, size: 12.5)
-        bar(g, Self.r(Self.rx, 193, Self.rw, 46), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 13)
-        write(g, words.soundTip, Self.r(Self.rx, 246, Self.rw, 30), 12.5, muted, bold: false, left: true)
-        flag(g, 289, words.privacy, "captureHide", current.hideFromCapture)
+        let ql = Quips.labels(current.lang)
+        write(g, words.audio + "   ·   " + words.families[family], Self.r(Self.rx, 138, Self.rw - 185, 32), 15, ink, bold: true, left: true)
+        btn(g, Self.r(Self.rx + 379, 139, 170, 32), book.muted ? words.soundOn : words.muteAll, "mute", 0, on: book.muted, size: 12.5)
+        bar(g, Self.r(Self.rx, 178, Self.rw, 40), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12.5)
+        write(g, words.soundTip, Self.r(Self.rx, 220, Self.rw, 23), 11.5, muted, bold: false, left: true)
+
+        write(g, ql.section, Self.r(Self.rx, 250, Self.rw, 26), 13.5, ink, bold: true, left: true)
+        flag(g, 278, ql.toggle, "quips", current.quipsEnabled)
+        let editRow = Self.r(Self.rx, 331, Self.rw, 42)
+        let editHover = isHover("editQuips", 0)
+        Self.fillRound(g, editRow, 11, editHover ? peach : soft, editHover ? accent : line, 1)
+        write(g, ql.edit + "  ·  \(current.quipCount) \(ql.countUnit)", Self.r(Self.rx + 14, 331, Self.rw - 80, 42), 13, editHover ? accentInk : ink, bold: true, left: true)
+        write(g, "›", Self.r(Self.rx + Self.rw - 46, 331, 32, 42), 17, accentInk, bold: true)
+        addZone(editRow, "editQuips", 0)
+
+        flag(g, 381, words.privacy, "captureHide", current.hideFromCapture)
         if current.hideFromCapture && !current.privacyReady {
-            write(g, words.hideError, Self.r(Self.rx, 336, Self.rw, 26), 12, warning, bold: false, left: true)
+            write(g, words.hideError, Self.r(Self.rx, 427, Self.rw, 20), 11, warning, bold: false, left: true)
         }
-        write(g, loc.languageSection, Self.r(Self.rx, 369, Self.rw, 29), 14, ink, bold: true, left: true)
-        bar(g, Self.r(Self.rx, 408, Self.rw, 43), AppLocale.nativeNames, current.lang, "lang", 12.5)
-        write(g, words.hotkeyHint, Self.r(Self.rx, 469, Self.rw, 34), 12.5, muted, bold: false, left: true)
-        divider(g, Self.rx, 523, Self.rx + Self.rw)
-        write(g, "PawCursor   2.0.0", Self.r(Self.rx, 554, 273, 43), 12.5, muted, bold: true, left: true)
-        let exit = Self.r(Self.rx + 315, 554, 234, 43)
+        write(g, loc.languageSection, Self.r(Self.rx, 450, Self.rw, 24), 13.5, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx, 477, Self.rw, 36), AppLocale.nativeNames, current.lang, "lang", 12)
+        write(g, words.hotkeyHint, Self.r(Self.rx, 515, Self.rw, 24), 11.5, muted, bold: false, left: true)
+        divider(g, Self.rx, 543, Self.rx + Self.rw)
+        write(g, "PawCursor   2.1.0", Self.r(Self.rx, 553, 273, 42), 12.5, muted, bold: true, left: true)
+        let exit = Self.r(Self.rx + 315, 553, 234, 42)
         Self.fillRound(g, exit, 11, isHover("quit", 0) ? peach : soft, line, 1)
         write(g, loc.quit, exit, 13, warning, bold: true)
         addZone(exit, "quit", 0)
