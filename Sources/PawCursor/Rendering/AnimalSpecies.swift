@@ -248,13 +248,159 @@ extension Cat {
         return c
     }
 
+    var mustelidPad: V { V(4.05, 3.47, 5.68) * (isFerret ? 1 : 0.94) }
+
     func mustelidBody() {
-        drawSpine()
-        for n in 0..<4 { drawLeg(n) }
-        faceParts()
+        guard let a = animal else { return }
+        isFerret = a.kind == "ferret"
+        let r = isFerret ? 11.85 : 10.83
+        let w = Ease.bound(sqrt(40 / max(26, a.length)), 0.91, 1.13)
+        // The lumbar arc is transported between the two grounded girdles.
+        let bow = V.mix(hips, chest, 0.47) + body.transform(back) * (p.cradle.y * 2.0)
+            + body.transform(across) * (2 * p.cradle.x)
+        for i in 0...21 {
+            let t = Double(i) / 21.0
+            let scale = 1.055 - 0.143 * sin(.pi * t) - 0.085 * t
+            let width = r * w * scale
+            round(aboveFloor(V.quad(hips, bow, chest, t), width), width, Self.trunkPart)
+        }
+        for i in 0..<4 { mustelidLeg(i) }
+        mustelidChin()
+        // The neck follows the forward reach with its own, delayed flexion.
+        let neck = V.mix(chest, head, 0.47) - body.nose * 2.13
+        for i in 1..<10 {
+            let t = Double(i) / 10.0
+            let radius = r * Ease.mix(0.98 * w, 0.79, Ease.smooth(t))
+            round(aboveFloor(V.quad(chest, neck, head, t), radius), radius, Self.trunkPart)
+        }
+        mustelidBrush()
+        garment()
+        // Skull, cheek, lip and muzzle are all in the moving face frame.
+        let skull = Posture.skullRadii * headSize
+        oval(head, face, skull.x, skull.y, skull.z, Self.skullPart)
+        for n in [-1, 1] {
+            let fn = Double(n)
+            earPair(n)
+            let tuft = a.cheek * (1 - Ease.limit(fn * p.groom))
+            let cheek = head + face.project(fn * 13.26, -4.14, 4.18) * headSize
+            oval(cheek, face, (6.5 + tuft) * headSize, 7.36 * headSize, 8.5 * headSize, Self.skullPart)
+            let muzzleRoot = head + face.project(fn * 2.37, -4.34, 15.52) * headSize
+            oval(muzzleRoot, face, (isFerret ? 5.96 : 5.34) * headSize, 4.62 * headSize,
+                 (2.47 + a.nose) * headSize, Self.skullPart)
+        }
+        if isFerret {
+            let nose = head + face.project(0, -2.74, 17.85 + a.nose) * headSize
+            oval(nose, face, 2.83 * headSize, 1.66 * headSize, 1.48 * headSize, Self.nosePinkPart)
+        }
+        yarnRadius = 0
+        if p.stretch > 0.06 {
+            yarnRadius = 10.2 * Ease.ramp(p.stretch, 0.06, 0.42)
+            yarnPos = aboveFloor(place(V(0, yarnRadius + 0.2, 43.2)), yarnRadius)
+            ball(yarnPos, Float(yarnRadius), Self.yarnPart)
+        }
     }
-    func mustelidMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 { return fur }
-    func mustelidBodyInk(_ q: V) -> UInt32 { return fur }
+
+    func mustelidChin() {
+        // Reserve a plane between each rising pad and the chin.
+        var lift = 0.0
+        let r = Posture.skullRadii * headSize
+        let s = mustelidPad
+        for i in 0..<2 {
+            let g = i == 0 ? p.groom : -p.groom
+            if g > 0 { continue }
+            let d = head - pawCenters[i]
+            if d.squared > 26 * 26 { continue }
+            let n = d.unit(Axes.camera.up)
+            let up = n.dot(Axes.camera.up)
+            if up < 0.45 { continue }
+            let u = face.inverse(n), v = pawAxes[i].inverse(n)
+            let skull = V(r.x * u.x, r.y * u.y, r.z * u.z).length
+            let pad = V(s.x * v.x, s.y * v.y, s.z * v.z).length
+            lift = max(lift, (skull + pad + 0.18 - d.length) / up)
+        }
+        head += Axes.camera.up * lift
+    }
+
+    func mustelidLeg(_ i: Int) {
+        let n: Double = i % 2 == 0 ? 1 : -1
+        let front = i < 2
+        let start = V.mix(front ? chest : hips, mounts[i], 0.67)
+        let target = paws[i]
+        var ctrl = V.mix(start, target, 0.49) + (knees[i] - V.mix(mounts[i], target, 0.50)) * 0.87
+        if front && n * p.groom > 0 {
+            // Arc around the muzzle and keep the elbow outside the bib.
+            let outside = V.mix(start, target, 0.49) + body.project(11.45 * n, -6, 9.44)
+            ctrl = V.mix(ctrl, outside, Ease.limit(n * p.groom))
+        }
+        let upper = (front ? 6.02 : 7.05) * (isFerret ? 1.02 : 0.91)
+        for j in 0...11 {
+            let t = Double(j) / 11.0
+            let width = Ease.mix(upper, 3.14, Ease.smooth(t))
+            let q = V.quad(start, ctrl, target, t)
+            round(aboveFloor(q, width), width, j < 2 ? Self.trunkPart : Self.legPart + i)
+        }
+        var pad = pawCenters[i]
+        let f = pawAxes[i]
+        let size = isFerret ? 1.0 : 0.94
+        let up = f.inverse(Axes.camera.up)
+        let s = mustelidPad
+        let sole = V(up.x * s.x, up.y * s.y, up.z * s.z).length
+        let shift = Ease.ramp(p.foot(i).y, 4, 0) * Ease.limit(p.ground)
+        pad -= Axes.camera.up * (max(0, min(1.8, pad.dot(Axes.camera.up) - p.offset.y - sole)) * shift)
+        pawCenters[i] = aboveFloor(pad, sole)
+        oval(pawCenters[i], f, s.x, s.y, s.z, Self.tipPart + i)
+        for toe in -1...1 {
+            let q = pawCenters[i] + f.project(2.02 * Double(toe), -0.36, 4.18 - 0.5 * Double(abs(toe))) * size
+            round(aboveFloor(q, 1.68), 1.68 * size, Self.tipPart + i)
+        }
+    }
+
+    func mustelidBrush() {
+        guard let a = animal else { return }
+        let end = look[5] != 0 ? tipPaint : Self.blend(stripe, fur, isFerret ? 0.11 : 0.29)
+        for j in 0...Self.segments {
+            let t = Double(j) / Double(Self.segments)
+            let fluff = (0.78 + 0.22 * sin(.pi * t)) * (1 - 0.56 * Ease.ramp(t, 0.53, 1))
+            let r = a.fluff * fluff * (1 + p.cradle.z * 0.25)
+            tail[j] = aboveFloor(tail[j], r)
+            tailBase[j] = Self.blend(fur, end, (isFerret ? 0.26 : 0.05) + (isFerret ? 0.74 : 0.95) * Ease.ramp(t, 0.15, 0.91))
+            if j > 0 { round(V.mix(tail[j - 1], tail[j], 0.5), r, Self.tailPart + j) }
+            round(tail[j], r, Self.tailPart + j)
+        }
+    }
+
+    func mustelidMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 {
+        // Feathered guard hair bands are in skull coordinates.
+        let ax = abs(x)
+        let front = Ease.ramp(z, -4.4, 8.1)
+        if front <= 0 { return fur }
+        let cap = Ease.ramp(y - 0.037 * ax * ax, -2.83, 9.2)
+        var basePaint = Self.blend(fur, muzzle, isFerret ? cap * 0.79 : cap * 0.083)
+        let band = Self.ellipse(ax - 10.1, y - 1.1 + 0.14 * (ax - 10.1), isFerret ? 9.55 : 8.17, isFerret ? 6.5 : 5.74)
+        let mask = Ease.ramp(band, 1.5, 0.65)
+        let bridge = Ease.ramp(ax, 8.3, 4.88) * Ease.window(y, -3.77, -1.32, 2.04, 4.7)
+        let rim = max(mask, bridge * (isFerret ? 0.785 : 0.52))
+        basePaint = Self.blend(basePaint, stripe, rim * (isFerret ? 0.96 : 0.67))
+        let chin = Ease.ramp(y - 0.022 * ax * ax, -4.2, -7.21)
+        let lip = Ease.ramp(Self.ellipse(ax, -y - 6.38, 9.11, 5.99), 1.26, 0.63)
+        var white = max(chin, lip) * Ease.ramp(ax, 21.59, 16.7)
+        if isFerret {
+            white = max(white, 0.91 * Ease.ramp(Self.ellipse(ax - 10.45, y - 8.5, 5.75, 2.36), 1.29, 0.48))
+        }
+        return Self.blend(fur, Self.blend(basePaint, muzzle, white), front)
+    }
+
+    func mustelidBodyInk(_ q: V) -> UInt32 {
+        let d = q - hips
+        let t = d.dot(bodyFwd) * invLen
+        let h = d.dot(brow)
+        let side = abs(d.dot(bodyAcr))
+        let rim = Ease.ramp(h, -0.7, 12) * Ease.ramp(t, 1.21, 0.86)
+        let coatPaint = Self.blend(fur, stripe, rim * (isFerret ? 0.43 : 0.15))
+        let pale = Ease.ramp(h + side * 0.21, -2.47, -7.65)
+        let breast = Ease.ramp(t, 0.61, 1.11)
+        return Self.blend(coatPaint, muzzle, pale * (isFerret ? 0.59 : 0.39) + breast * pale * (isFerret ? 0.41 : 0.61))
+    }
 
     func perchBody() {
         furTail()

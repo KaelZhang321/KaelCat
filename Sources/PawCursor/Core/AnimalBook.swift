@@ -111,7 +111,7 @@ enum AnimalBook {
     static let first = mist + 1
     static let count = AnimalBookData.items.count
     /// Number of leading catalog entries whose species bodies are ported.
-    static let enabled = 31
+    static let enabled = 43
 
     static var companionCount: Int { first + enabled }
 
