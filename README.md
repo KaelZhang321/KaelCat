@@ -24,7 +24,7 @@
 
 **macOS 13.0+ (Apple Silicon)** · 原生 Swift 独立 App（6 MB）· 完全离线
 
-1. 在 [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases) 下载最新版本的 `PawCursor-2.1.0-macOS-arm64.dmg`（或 `.zip`）。
+1. 在 [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases) 下载最新版本的 `PawCursor-1.3-macOS-arm64.dmg`（或 `.zip`）。
 2. 打开 `.dmg` 将 `PawCursor.app` 拖入「应用程序」文件夹，双击启动。
    > 若首次启动提示「无法验证开发者」，请右键 `PawCursor.app` → 点击「打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/PawCursor.app`。
 3. 按 <kbd>Option</kbd> + <kbd>P</kbd>（或点击右上角菜单栏猫爪图标）随时呼出 / 收起 **PawCursor Studio** 控制台。
