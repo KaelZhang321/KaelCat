@@ -11,7 +11,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake"
     ]
     private static let levels = [0, 15, 35, 65, 100]
-    private static let testFrames = 512 + 24 * coats.count // 1352 frames
+    private static let testFrames = 512 + 24 * (16 + AnimalBook.enabledIds.count) // dynamic
+    private var testCoats: [Int] { Array(0..<16) + AnimalBook.enabledIds }
 
     private struct FrameSample {
         var pointer: CGPoint = .zero
@@ -686,7 +687,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let first = lines.first {
                 let vals = first.split(separator: ",").compactMap { Int($0.trimmingCharacters(in: .whitespaces)) }
                 if vals.count >= 4,
-                   vals[0] >= 0, vals[0] < AppController.coats.count,
+                   vals[0] >= 0, vals[0] < AnimalBook.idCount, AnimalBook.isEnabled(vals[0]),
                    vals[1] >= 0, vals[1] < 3,
                    AppController.levels.contains(vals[2]) {
                     coat = vals[0]
@@ -1226,7 +1227,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 input.reset = (frameIdx == 0)
                 if frameIdx >= 512 {
                     let index = frameIdx - 512
-                    app.coat = (index / 24) % coats.count
+                    app.coat = app.testCoats[(index / 24) % app.testCoats.count]
                     input.reset = (index % 24 == 0)
                     if index % 24 == 2 { input.demo = "sit" }
                 }
@@ -1427,7 +1428,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let studioProbe = StudioWindow()
             for id in 0..<AppLocale.count {
                 var st = StudioWindow.State()
-                st.coat = id % coats.count
+                st.coat = (Array(0..<16) + AnimalBook.enabledIds)[id % AnimalBook.companionCount]
                 st.size = 1
                 st.volumeIndex = 2
                 st.lang = id
@@ -1492,13 +1493,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
             let ms = Int(((CFAbsoluteTimeGetCurrent() - t0) * 1000.0).rounded())
             print("PASS: \(Partner.catCount + 23 + 16) gallery choices, legacy import, independent preferences, five-ball wave and companion cues, 3 duet rehearsals at 30/60/120 Hz")
-            print("PASS: \(testFrames) frames / \(coats.count) companions / 16 actions / 3 timed paw hits / 11 embedded cues")
+            print("PASS: \(testFrames) frames / \(AnimalBook.companionCount) companions / 16 actions / 3 timed paw hits / 11 embedded cues")
             print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
             // Optional developer export of companion gallery portraits (catN.png)
             if let dir = ProcessInfo.processInfo.environment["PAWCURSOR_PORTRAIT_DIR"], !dir.isEmpty {
                 try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
                 let model = Cat(density: 2)
-                for id in 0..<AnimalBook.companionCount {
+                for id in Array(0..<AnimalBook.first) + AnimalBook.enabledIds {
                     let src = PixelBuffer(width: 344, height: 344)
                     var pose = Moves.sit(0.38, false)
                     pose.yaw = -0.58

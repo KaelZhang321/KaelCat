@@ -110,10 +110,12 @@ enum AnimalBook {
     static let mist = 15
     static let first = mist + 1
     static let count = AnimalBookData.items.count
-    /// Number of leading catalog entries whose species bodies are ported.
-    static let enabled = 43
-
-    static var companionCount: Int { first + enabled }
+    /// Catalog entries whose species bodies are ported (gallery shows only these).
+    static let enabledIds: [Int] = Array(first..<59) + Array(75..<80)
+    /// Selectable companion count in the gallery (16 base + 44 ported).
+    static let companionCount = first + enabledIds.count
+    /// Highest companion id + 1 (gaps exist for species not ported yet).
+    static let idCount = 80
 
     static func get(_ id: Int) -> Creature? {
         let i = id - first
@@ -121,7 +123,7 @@ enum AnimalBook {
     }
 
     static func isEnabled(_ id: Int) -> Bool {
-        return id >= 0 && id < companionCount
+        return id >= 0 && id < first || enabledIds.contains(id)
     }
 
     static func rig(_ id: Int) -> Int {

@@ -78,13 +78,15 @@ extension StudioWindow {
 
     func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
         let start = family == 0 ? page * 15 : 0
+        let total = family == 0 ? AnimalBook.companionCount : total
         let shown = family == 0 ? max(0, min(15, total - start)) : total
         for i in 0..<shown {
             // Give the last row the full width for long, localized names.
             let across = family == 0 ? min(columns, shown - i + i % columns) : columns
             let width = (Self.rw - CGFloat(across - 1) * gap) / CGFloat(across)
             var card = selection
-            card.id = family == 0 ? start + i : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
+            let gallery = AnimalBook.enabledIds
+            card.id = family == 0 ? gallery[start + i] : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
             let selected = selection.id == card.id
             let hover = isHover("role", card.id)
             let tile = Self.r(

@@ -88,8 +88,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var warning = ARGBColor.white
 
     // Cached portrait assets
-    var heads: [CGImage?] = Array(repeating: nil, count: AnimalBook.companionCount)
-    var headBuffers: [PixelBuffer?] = Array(repeating: nil, count: AnimalBook.companionCount)
+    var heads: [CGImage?] = Array(repeating: nil, count: AnimalBook.idCount)
+    var headBuffers: [PixelBuffer?] = Array(repeating: nil, count: AnimalBook.idCount)
     var recording: Bool = false
 
     // Simulation & UI state
@@ -432,7 +432,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         if id != 0 && !current.artReady { return }
         family = id
         if id == 0 {
-            page = selection.id / 15
+            page = AnimalBook.enabledIds.firstIndex(of: selection.id).map { $0 / 15 } ?? 0
         } else {
             page = id == 1 ? Pocket.Shelf.indexOf(selection.id) / 12 : 0
         }
@@ -564,7 +564,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         if family == 3 { return }
         drafts[family].id = id
         if family == 0 {
-            page = id / 15
+            page = AnimalBook.enabledIds.firstIndex(of: id).map { $0 / 15 } ?? 0
         } else if family == 1 {
             page = Pocket.Shelf.indexOf(id) / 12
         }
@@ -755,9 +755,11 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
                 if family == 3 { return true }
                 if family == 0 {
-                    let total = AnimalBook.companionCount
+                    let ids = AnimalBook.enabledIds
+                    let total = ids.count
                     let step = keyCode == 123 ? -1 : keyCode == 124 ? 1 : keyCode == 126 ? -5 : 5
-                    let next = max(0, min(total - 1, selection.id + step))
+                    let cur = ids.firstIndex(of: selection.id) ?? 0
+                    let next = ids[max(0, min(total - 1, cur + step))]
                     chooseId(next)
                     return true
                 }
@@ -820,10 +822,11 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "role":
             chooseId(idx)
         case "random":
-            let total = AnimalBook.companionCount
-            var next = Int.random(in: 0..<total)
-            if next == selection.id { next = (next + 1) % total }
-            chooseId(next)
+            let ids = AnimalBook.enabledIds
+            let total = ids.count
+            var k = Int.random(in: 0..<total)
+            if ids[k] == selection.id { k = (k + 1) % total }
+            chooseId(ids[k])
         case "size":
             drafts[family].size = idx
             resetStage()

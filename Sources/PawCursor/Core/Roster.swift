@@ -60,7 +60,7 @@ struct Partner: Equatable, Hashable {
     static var gallery: [Partner] {
         var all: [Partner] = []
         all.reserveCapacity(catCount + 23 + 16)
-        for id in 0..<catCount {
+        for id in Array(0..<AnimalBook.first) + AnimalBook.enabledIds {
             all.append(Partner.make(cat, id))
         }
         for i in 0..<sproutCount {
@@ -84,7 +84,7 @@ struct Partner: Equatable, Hashable {
         }
         switch kind {
         case Partner.cat:
-            return id >= 0 && id < Partner.catCount
+            return id >= 0 && (id < AnimalBook.first || id < AnimalBook.idCount && AnimalBook.isEnabled(id))
         case Partner.bubu:
             return id >= 0 && id < Partner.firstBall && !Partner.isExpression(id)
         case Partner.balls:

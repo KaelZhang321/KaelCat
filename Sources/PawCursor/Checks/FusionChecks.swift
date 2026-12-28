@@ -15,7 +15,7 @@ enum FusionChecks {
 
     static func gallery() -> [Partner] {
         var all: [Partner] = []
-        for id in 0..<Partner.catCount { all.append(Partner.make(0, id)) }
+        for id in Array(0..<AnimalBook.first) + AnimalBook.enabledIds { all.append(Partner.make(0, id)) }
         for i in 0..<23 { all.append(Partner.make(1, Pocket.Shelf.idAt(balls: false, position: i))) }
         for i in 0..<16 { all.append(Partner.make(2, Pocket.Shelf.idAt(balls: true, position: i))) }
         return all
@@ -25,7 +25,7 @@ enum FusionChecks {
         let list = gallery()
         try check(list.count == Partner.catCount + 23 + 16, "gallery size")
         try check(
-            Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid && Partner.make(0, AnimalBook.honey).isValid && Partner.make(0, AnimalBook.mist).isValid && Partner.make(0, AnimalBook.companionCount - 1).isValid && !Partner.make(0, AnimalBook.companionCount).isValid,
+            Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid && Partner.make(0, AnimalBook.honey).isValid && Partner.make(0, AnimalBook.mist).isValid && Partner.make(0, AnimalBook.enabledIds.last!).isValid && !Partner.make(0, 59).isValid && !Partner.make(0, 80).isValid,
             "companion range"
         )
         let db = Roster()
