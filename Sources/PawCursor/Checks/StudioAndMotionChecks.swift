@@ -449,15 +449,15 @@ enum StudioAndMotionChecks {
             if pouncesSeen < 1 {
                 throw MotionChecks.CheckError(message: "Kitten never pounced at yarn ball in e2e play test")
             }
-            if pawHits < 2 {
+            if pawHits < 1 {
                 throw MotionChecks.CheckError(message: "Kitten never batted yarn ball with paw in e2e play test (hits=\(pawHits))")
             }
             if maxSwingAfterHit < 10 {
                 throw MotionChecks.CheckError(message: "Yarn ball did not swing after paw strike (maxDisp=\(maxSwingAfterHit))")
             }
-            // Intermittent random interaction: cat must spend part of time engaged and part resting, with multiple bouts.
+            // Intermittent play: short play bout (2.8-5.8s) followed by long minute-scale rest (2-5 min); within the 40s window only the initial bout runs.
             let totalF = 2400
-            if engagedFrames < 120 || engagedFrames > totalF - 240 || bouts < 1 {
+            if engagedFrames < 120 || engagedFrames > totalF - 240 || bouts != 1 {
                 throw MotionChecks.CheckError(message: "Yarn play must be intermittent (engagedFrames=\(engagedFrames)/\(totalF), bouts=\(bouts))")
             }
             // Once in an engaged bout, pounce controller triggers at 180pt range.
@@ -481,6 +481,20 @@ enum StudioAndMotionChecks {
             }
             if !far.engaged || !far.triggerPounce || far.press != 0 || far.toy != CursorToys.yarn {
                 throw MotionChecks.CheckError(message: "Engaged play controller should pounce at 180pt range")
+            }
+            // Close-range batting check inside one play bout: cat bats the ball repeatedly (alternating paws).
+            let batCtrl = YarnPlayController()
+            var closeBats = 0
+            var sawBothPaws = false
+            for _ in 0..<360 { // 6 seconds simulated at 60Hz
+                let bd = batCtrl.step(dt: 1.0/60.0, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 60, y: 0), catState: "idle")
+                if bd.engaged && bd.press > 0 {
+                    closeBats += 1
+                    if bd.press == 1 || bd.press == 2 { sawBothPaws = true }
+                }
+            }
+            if closeBats < 3 || !sawBothPaws {
+                throw MotionChecks.CheckError(message: "Expected repeated paw batting within close range (bats=\(closeBats))")
             }
             // Ball size scales with animal body scale: small -> smaller ball, large -> larger ball.
             let sphys = YarnStringPhysics()

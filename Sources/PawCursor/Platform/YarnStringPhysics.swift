@@ -630,13 +630,13 @@ final class YarnPlayController {
     }
 
     /// Advances the intermittent play state machine: random play bouts (2.8-5.8s) separated
-    /// by random rest intervals (6-15s) during which the kitten ignores the yarn ball.
+    /// by random rest intervals of 2-5 minutes during which the kitten ignores the yarn ball.
     func step(dt rawDt: Double, catGround: CGPoint, ball: CGPoint, catState: String) -> Decision {
         let dt = rawDt.isFinite ? max(0.001, min(rawDt, 0.1)) : 0.016
         phaseTimer -= dt
         if engaged && phaseTimer <= 0 {
             engaged = false
-            phaseTimer = 6.0 + rand() * 9.0 // random 6-15s rest interval
+            phaseTimer = 120.0 + rand() * 180.0 // random 2-5 minute rest interval
         } else if !engaged && phaseTimer <= 0 {
             engaged = true
             phaseTimer = 2.8 + rand() * 3.0 // random 2.8-5.8s play bout
