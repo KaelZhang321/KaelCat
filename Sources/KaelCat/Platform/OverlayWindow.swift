@@ -20,7 +20,7 @@ final class DesktopOverlayWindow {
     private(set) var isVisible: Bool = false
     private(set) var excluded: Bool = true
 
-    init(title: String = "PawCursor") {
+    init(title: String = "KaelCat") {
         let p = ClickThroughPanel(
             contentRect: NSRect(x: -20000, y: -20000, width: 1, height: 1),
             styleMask: [.borderless, .nonactivatingPanel],

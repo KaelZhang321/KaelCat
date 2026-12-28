@@ -1,5 +1,6 @@
-PawCursor 2.0.0  ·  作品与许可
-Copyright (c) 2026 miniongk
+KaelCat 1.3  ·  作品与许可
+原名 PawCursor，基于原作者 miniongk 的 MIT 开源项目二次开发并更名。
+原始作品 Copyright (c) 2026 miniongk (https://github.com/miniongk/PawCursor)
 
 PawCursor 是为五月天歌迷制作的非官方桌面伙伴。
 PawCursor 的程序代码采用随附的 MIT 许可证。

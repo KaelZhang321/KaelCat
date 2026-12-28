@@ -191,6 +191,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var configDir: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        // Keep legacy Application Support folder name so existing user settings/quips/looks survive the KaelCat rename.
         return base.appendingPathComponent("PawCursorFusion", isDirectory: true)
     }
     private var configFile: URL { configDir.appendingPathComponent("settings.txt") }
@@ -232,8 +233,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-        catOverlay = DesktopOverlayWindow(title: "PawCursor")
-        pocketOverlay = DesktopOverlayWindow(title: "PawCursor · Partners")
+        catOverlay = DesktopOverlayWindow(title: "KaelCat")
+        pocketOverlay = DesktopOverlayWindow(title: "KaelCat · Partners")
         laserOverlay = LaserOverlay()
         yarnStringOverlay = YarnStringOverlay()
         quipBubble = QuipBubble()
@@ -248,7 +249,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         applyYarnPace()
         setupStatusItem()
         setupGlobalInput()
-        NSLog("PawCursor: keyboard rhythm monitor ready=%d, inputMonitoringGranted=%d",
+        NSLog("KaelCat: keyboard rhythm monitor ready=%d, inputMonitoringGranted=%d",
               globalInput.keyMonitorReady ? 1 : 0, GlobalInput.inputMonitoringGranted ? 1 : 0)
         applyCaptureAffinity()
         applyCursorToy()
@@ -331,7 +332,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let button = item.button {
             button.image = makeMenuBarIcon()
             button.image?.isTemplate = true
-            button.toolTip = "PawCursor · \(Words(lang).name(roster.current))  ⌥P"
+            button.toolTip = "KaelCat · \(Words(lang).name(roster.current))  ⌥P"
             button.target = self
             button.action = #selector(onStatusBarClicked(_:))
             button.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -1079,7 +1080,7 @@ private func currentKeyPermissionIssue() -> Int {
     }
 
     private func syncStudio() {
-        statusItem?.button?.toolTip = "PawCursor · \(Words(lang).name(roster.current))  ⌥P"
+        statusItem?.button?.toolTip = "KaelCat · \(Words(lang).name(roster.current))  ⌥P"
         studio.syncState(buildStudioState(monitorDpi: Float(dpi)))
     }
 
@@ -2202,7 +2203,7 @@ private func currentKeyPermissionIssue() -> Int {
         do {
             try HealthReminders.save(edited, to: reminderFile)
         } catch {
-            NSLog("PawCursor: failed to save reminders: %@", error.localizedDescription)
+            NSLog("KaelCat: failed to save reminders: %@", error.localizedDescription)
         }
         clearReminder()
         reminderScheduler.reset(now: elapsed(), intervalSeconds: currentReminderIntervalSeconds)
@@ -2225,7 +2226,7 @@ private func currentKeyPermissionIssue() -> Int {
         do {
             try Quips.save(edited, to: quipFile)
         } catch {
-            NSLog("PawCursor: failed to save quips: %@", error.localizedDescription)
+            NSLog("KaelCat: failed to save quips: %@", error.localizedDescription)
         }
         quipQueue = []
         currentQuip = nil
@@ -2458,7 +2459,7 @@ private func currentKeyPermissionIssue() -> Int {
             if parsedQuips.count != 3 || parsedQuips[0] != "第一句" || parsedQuips[1] != "第二句" || parsedQuips[2].count != Quips.maxLineLength {
                 throw MotionChecks.CheckError(message: "Quips.normalize failed: \(parsedQuips)")
             }
-            let tmpQuip = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pawcursor-quip-test.txt")
+            let tmpQuip = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("kaelcat-quip-test.txt")
             try? FileManager.default.removeItem(at: tmpQuip)
             if Quips.load(from: tmpQuip) != Quips.defaultLines {
                 throw MotionChecks.CheckError(message: "Missing quip file should fall back to defaults")
@@ -2475,7 +2476,7 @@ private func currentKeyPermissionIssue() -> Int {
 
             // 7. StudioWindow headless snapshots across all 5 locales, 4 tabs, light & dark modes, 1.0x..2.0x DPI
             let testDpis: [Float] = [1.0, 1.25, 1.5, 1.75, 2.0]
-            let snapDir = ProcessInfo.processInfo.environment["PAWCURSOR_SNAPSHOT_DIR"]
+            let snapDir = (ProcessInfo.processInfo.environment["KAELCAT_SNAPSHOT_DIR"] ?? ProcessInfo.processInfo.environment["PAWCURSOR_SNAPSHOT_DIR"])
             let studioProbe = StudioWindow()
             for id in 0..<AppLocale.count {
                 var st = StudioWindow.State()
@@ -2562,9 +2563,9 @@ private func currentKeyPermissionIssue() -> Int {
             print("PASS: \(testFrames) frames / \(AnimalBook.companionCount) companions / 16 actions / 3 timed paw hits / 11 embedded cues")
             print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
             // Optional developer export of companion gallery portraits (catN.png)
-            if let dir = ProcessInfo.processInfo.environment["PAWCURSOR_PORTRAIT_DIR"], !dir.isEmpty {
+            if let dir = (ProcessInfo.processInfo.environment["KAELCAT_PORTRAIT_DIR"] ?? ProcessInfo.processInfo.environment["PAWCURSOR_PORTRAIT_DIR"]), !dir.isEmpty {
                 try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-                let rdir = ProcessInfo.processInfo.environment["PAWCURSOR_RESOURCE_DIR"] ?? ""
+                let rdir = (ProcessInfo.processInfo.environment["KAELCAT_RESOURCE_DIR"] ?? ProcessInfo.processInfo.environment["PAWCURSOR_RESOURCE_DIR"] ?? "")
                 if !rdir.isEmpty { try? FileManager.default.createDirectory(atPath: rdir, withIntermediateDirectories: true) }
                 for id in AnimalBook.galleryIds {
                     if let out = Cat.portraitBuffer(id), let cg = out.makeCGImage(),

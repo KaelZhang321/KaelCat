@@ -2,7 +2,7 @@ import Foundation
 import zlib
 
 /// Locates bundled assets (`assets/`, `sounds/`) whether launched from a `.app` bundle
-/// or directly via `swift run` / `.build/release/PawCursor`.
+/// or directly via `swift run` / `.build/release/KaelCat`.
 enum ResourceLoader {
     static let resourceRoot: URL = {
         // 1. Inside macOS .app bundle (Contents/Resources)
@@ -12,7 +12,7 @@ enum ResourceLoader {
                 return bundleRes
             }
         }
-        // 2. Relative to executable (e.g., .build/release/PawCursor -> ../../Resources)
+        // 2. Relative to executable (e.g., .build/release/KaelCat -> ../../Resources)
         let exeURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
         var dir = exeURL.deletingLastPathComponent()
         for _ in 0..<6 {

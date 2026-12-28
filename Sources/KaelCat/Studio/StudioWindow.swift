@@ -2,7 +2,7 @@ import Foundation
 import AppKit
 import CoreGraphics
 
-// PawCursor Studio — modern frameless control panel with a live 60fps 3D kitten stage.
+// KaelCat Studio — modern frameless control panel with a live 60fps 3D companion stage.
 // Ported 1:1 from StudioWindow.cs to native macOS AppKit + CoreGraphics.
 final class StudioWindow: NSObject, NSWindowDelegate {
     static let logicalW: CGFloat = 984
@@ -262,7 +262,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
-        win.title = "PawCursor Studio"
+        win.title = "KaelCat Studio"
         win.hasShadow = true
         win.isOpaque = false
         win.backgroundColor = .clear
@@ -291,10 +291,10 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
     func applyWindowChrome() {
         guard let view = contentView, let layer = view.layer else { return }
-        layer.cornerRadius = 16
+        layer.cornerRadius = 20
         layer.masksToBounds = true
         layer.borderWidth = 1.0
-        layer.borderColor = (dark ? Self.c(0x464050) : Self.c(0xc8beb4)).cgColor
+        layer.borderColor = (dark ? Self.c(0x3a404d) : Self.c(0xd6dae2)).cgColor
     }
 
     func invalidate() {

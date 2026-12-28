@@ -104,7 +104,7 @@ final class QuipBubble {
             backing: .buffered,
             defer: false
         )
-        panel.title = "PawCursor Quip"
+        panel.title = "KaelCat Quip"
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

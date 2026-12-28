@@ -2,17 +2,17 @@
 import PackageDescription
 
 let package = Package(
-    name: "PawCursor",
+    name: "KaelCat",
     platforms: [
         .macOS(.v13)
     ],
     products: [
-        .executable(name: "PawCursor", targets: ["PawCursor"])
+        .executable(name: "KaelCat", targets: ["KaelCat"])
     ],
     targets: [
         .executableTarget(
-            name: "PawCursor",
-            path: "Sources/PawCursor",
+            name: "KaelCat",
+            path: "Sources/KaelCat",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("CoreGraphics"),

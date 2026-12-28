@@ -814,6 +814,7 @@ enum StudioAndMotionChecks {
         try verifyPlayfulInteractions()
         try verifySalaryAndSpeech()
         try verifyVocab()
+        try verifyKaelCatBrandAndSettings()
         try verifySpeciesMotion()
         print("PASS: species motion parity sweep (all gallery animals, 16+ actions, swipes, PandaMotion)")
         fflush(stdout)
@@ -1170,6 +1171,42 @@ enum StudioAndMotionChecks {
                         throw MotionChecks.CheckError(message: "tab \(tabIdx) zone overlap \(right[i].tag) vs \(right[j].tag)")
                     }
                 }
+            }
+        }
+    }
+
+
+
+    private static func verifyKaelCatBrandAndSettings() throws {
+        func expect(_ cond: Bool, _ msg: String) throws {
+            if !cond { throw MotionChecks.CheckError(message: msg) }
+        }
+        try expect(AppLocale.get(0).studioTitle == "KaelCat Studio", "zh studio title must be KaelCat Studio")
+        try expect(AppLocale.get(2).studioTitle == "KaelCat Studio" && AppLocale.get(2).quit == "Quit KaelCat", "en brand strings must be KaelCat")
+        try expect(!AppLocale.get(0).quit.contains("PawCursor"), "quit label must not contain legacy brand")
+        if let bname = Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String,
+           let bexec = Bundle.main.object(forInfoDictionaryKey: "CFBundleExecutable") as? String {
+            try expect(bname == "KaelCat" && bexec == "KaelCat", "app bundle name and executable must be KaelCat")
+            try expect(Bundle.main.bundleIdentifier == "com.pawcursor.macos", "bundle identifier intentionally stable for TCC permissions")
+        }
+
+        let st = StudioWindow()
+        var stState = StudioWindow.State()
+        st.syncState(stState)
+        st.beginDraft(stState)
+        st.dpi = 1.0
+        st.dispatch("tab", 6)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        let right = st.zones.filter { $0.rect.minX >= 405 }
+        let tags = Set(right.map { $0.tag })
+        for tag in ["mute", "vol", "typingCompanion", "reduceMotion", "bodyOutline", "smartSpace", "captureHide", "typingDistance", "lang", "quit"] {
+            try expect(tags.contains(tag), "settings page missing zone \(tag)")
+        }
+        for i in 0..<right.count {
+            try expect(right[i].rect.maxY <= 606, "settings zone extends too low: \(right[i].tag)")
+            for j in (i + 1)..<right.count {
+                let inter = right[i].rect.intersection(right[j].rect)
+                try expect(inter.isNull || inter.width <= 0.5 || inter.height <= 0.5, "settings zones overlap: \(right[i].tag) vs \(right[j].tag)")
             }
         }
     }

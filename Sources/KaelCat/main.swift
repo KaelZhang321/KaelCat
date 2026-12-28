@@ -4,7 +4,7 @@ import AppKit
 private func runMain() {
     let args = Array(CommandLine.arguments.dropFirst())
 
-    // Headless self-test mode (1:1 parity with `PawCursor.exe --test`)
+    // Headless self-test mode (1:1 parity with upstream Windows `PawCursor.exe --test`)
     if args.contains("--test") {
         let code = AppController.runHeadlessTests()
         exit(code)
@@ -15,7 +15,7 @@ private func runMain() {
     let myBundleId = Bundle.main.bundleIdentifier ?? "com.pawcursor.macos"
     let existing = NSWorkspace.shared.runningApplications.filter {
         $0.processIdentifier != myPid &&
-        ($0.bundleIdentifier == myBundleId || $0.localizedName == "PawCursor")
+        ($0.bundleIdentifier == myBundleId || $0.localizedName == "KaelCat" || $0.localizedName == "PawCursor") // include legacy name for one-time transition
     }
 
     let exiting = args.contains("--exit")

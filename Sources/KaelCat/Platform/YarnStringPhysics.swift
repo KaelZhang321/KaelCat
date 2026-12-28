@@ -499,7 +499,7 @@ final class YarnStringOverlay {
         p.sharingType = .readOnly
         p.isReleasedWhenClosed = false
         p.hidesOnDeactivate = false
-        p.title = "PawCursor Yarn String"
+        p.title = "KaelCat Yarn String"
 
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
         view.wantsLayer = true

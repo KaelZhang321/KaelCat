@@ -93,7 +93,7 @@ enum Outfits {
         return AnimalBook.patterns(id).contains(printType)
     }
 
-    // MARK: - Persistence (looks.txt in Application Support/PawCursorFusion)
+    // MARK: - Persistence (looks.txt in legacy Application Support/PawCursorFusion, kept for data continuity)
 
     static var storeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first

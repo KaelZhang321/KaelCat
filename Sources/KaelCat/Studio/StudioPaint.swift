@@ -21,17 +21,17 @@ extension StudioWindow {
 
     func colors(_ d: Bool) {
         dark = d
-        paper = Self.c(d ? 0x202329 : 0xfffefd)
-        panel = Self.c(d ? 0x2f333b : 0xf4f3f0)
-        muted = Self.c(d ? 0xb5becd : 0x606b7a)
-        line = Self.c(d ? 0x434953 : 0xe6e4df)
-        ink = Self.c(d ? 0xf6f6fb : 0x202c3d)
-        soft = Self.c(d ? 0x282c34 : 0xffffff)
-        peach = Self.c(d ? 0x49332b : 0xfff5eb)
-        accent = Self.c(d ? 0xf58140 : 0xea641d)
-        accentInk = Self.c(d ? 0xffb680 : 0xb9470f)
-        green = Self.c(d ? 0x71d6b3 : 0x268467)
-        warning = Self.c(d ? 0xff9c8f : 0xb53a2c)
+        paper = Self.c(d ? 0x1c1f26 : 0xf4f5f8)
+        panel = Self.c(d ? 0x2c313c : 0xeceef3)
+        muted = Self.c(d ? 0xa8b0be : 0x68707e)
+        line = Self.c(d ? 0x3a404d : 0xe2e5eb)
+        ink = Self.c(d ? 0xf4f6fa : 0x1f2733)
+        soft = Self.c(d ? 0x252932 : 0xffffff)
+        peach = Self.c(d ? 0x432e22 : 0xfff1e7)
+        accent = Self.c(d ? 0xf47b3f : 0xe95a24)
+        accentInk = Self.c(d ? 0xffb48a : 0xc2400b)
+        green = Self.c(d ? 0x4ade80 : 0x16a34a)
+        warning = Self.c(d ? 0xf87171 : 0xdc2626)
     }
 
     func write(
@@ -170,21 +170,22 @@ extension StudioWindow {
     ) {
         let hover = enabled && isHover(tag, id)
         if !enabled {
-            Self.fillRound(g, rect, 9, panel, line, 1.0)
+            Self.fillRound(g, rect, 10, panel, line, 1.0)
             write(g, label, rect, size, muted)
             return
         }
-        if on || hover || !flat {
-            Self.fillRound(
-                g,
-                rect,
-                9,
-                (on || hover) ? peach : soft,
-                on ? accent : (hover ? accent : line),
-                on ? 1.55 : 1.0
-            )
+        if on {
+            Self.fillRound(g, rect, 10, peach, accent, 1.3)
+            write(g, label, rect, size, accentInk, bold: true)
+        } else if hover {
+            Self.fillRound(g, rect, 10, peach, accent, 1.0)
+            write(g, label, rect, size, accentInk, bold: true)
+        } else if flat {
+            write(g, label, rect, size, ink, bold: false)
+        } else {
+            Self.fillRound(g, rect, 10, soft, line, 1.0)
+            write(g, label, rect, size, ink, bold: false)
         }
-        write(g, label, rect, size, (on || hover) ? accentInk : ink, bold: on || hover)
         addZone(rect, tag, id)
     }
 
@@ -195,34 +196,43 @@ extension StudioWindow {
         for i in 0..<labels.count {
             let chip = Self.r(rect.minX + 3 + CGFloat(i) * w, rect.minY + 3, w, rect.height - 6)
             if i == active {
-                let shadow = chip.offsetBy(dx: 0, dy: 1.4)
-                Self.fillRound(g, shadow, 9, ARGBColor(a: 20, r: 0, g: 0, b: 0), .clear, 0)
-                Self.fillRound(g, chip, 9, soft, .clear, 0)
+                let shadow = chip.offsetBy(dx: 0, dy: 1.2)
+                Self.fillRound(g, shadow, 9, ARGBColor(a: 22, r: 0, g: 0, b: 0), .clear, 0)
+                Self.fillRound(g, chip, 9, soft, line, 1)
             } else if isHover(tag, i) {
                 Self.fillRound(g, chip, 9, peach, .clear, 0)
             }
-            write(g, labels[i], chip, fs, i == active ? accentInk : ink, bold: true)
+            write(g, labels[i], chip, fs, i == active ? accentInk : ink, bold: i == active)
             addZone(chip, tag, i)
         }
     }
 
     func header(_ g: CGContext) {
+        // Crisp top navigation surface distinct from the light-gray workspace.
+        g.saveGState()
+        g.setFillColor(soft.cgColor)
+        g.fill(CGRect(x: 0, y: 0, width: Self.logicalW, height: Self.titleH))
+        g.restoreGState()
         divider(g, 0, Self.titleH, Self.logicalW)
-        Self.fillRound(g, Self.r(24, 15, 32, 32), 10, accent, .clear, 0)
-        Self.drawPawIcon(g, 40, 32, .white, 1.42)
-        write(g, "PawCursor Studio", Self.r(64, 0, 176, 62), 18, ink, bold: true, left: true)
-        let key = Self.r(241, 19, 57, 24)
-        Self.fillRound(g, key, 6, panel, line, 1)
-        write(g, "⌥ + P", key, 11.5, muted, bold: true)
+
+        Self.fillRound(g, Self.r(24, 14, 34, 34), 10, accent, .clear, 0)
+        Self.drawPawIcon(g, 41, 31, .white, 1.5)
+        write(g, "KaelCat Studio", Self.r(67, 8, 170, 28), 17.5, ink, bold: true, left: true)
+        write(g, t("桌面伙伴控制台", "Desktop companion"), Self.r(67, 34, 170, 18), 10.5, muted, left: true)
+
+        let key = Self.r(244, 19, 58, 24)
+        Self.fillRound(g, key, 7, panel, line, 1)
+        write(g, "⌥ + P", key, 11, muted, bold: true)
+
         if current.legacy {
             btn(g, Self.r(332, 14, 275, 34), words.oldLive, "legacy", 0, on: true, size: 12)
         } else {
-            Self.dot(g, 355, 31, 3.7, current.paused ? accent : green)
+            Self.dot(g, 320, 31, 4, current.paused ? accent : green)
             write(
                 g,
                 (current.paused ? words.paused : words.live) + "   " + words.name(book.current),
-                Self.r(367, 10, 230, 42),
-                13,
+                Self.r(331, 10, 266, 42),
+                12.5,
                 ink,
                 bold: true,
                 left: true
@@ -234,9 +244,7 @@ extension StudioWindow {
         btn(g, Self.r(823, 14, 91, 34), current.paused ? words.resume : words.pause, "pause", 0, on: current.paused, size: 12.5)
         let close = Self.r(928, 14, 34, 34)
         let closeHover = isHover("hide", 0)
-        if closeHover {
-            Self.fillRound(g, close, 9, panel, .clear, 0)
-        }
+        Self.fillRound(g, close, 10, closeHover ? peach : panel, .clear, 0)
         g.saveGState()
         g.setStrokeColor((closeHover ? warning : muted).cgColor)
         g.setLineWidth(1.75)
@@ -465,6 +473,8 @@ extension StudioWindow {
         g.setFillColor(paper.cgColor)
         g.fill(CGRect(x: 0, y: 0, width: Self.logicalW, height: Self.logicalH))
         header(g)
+        // Left preview console container card
+        Self.fillRound(g, Self.r(12, 72, 378, 568), 18, soft, line, 1)
         leftColumn(g)
         bar(
             g,

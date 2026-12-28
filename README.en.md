@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="88" alt="PawCursor for macOS"/>
+<img src="docs/images/icon.png" width="88" alt="KaelCat for macOS"/>
 
-# PawCursor for macOS 2.0
+# KaelCat for macOS 1.3
 
 **Bring a 3D kitten, Bubu and five bouncing balls to your macOS desktop. Move your mouse to start the show. 🐾💙**
 
@@ -10,9 +10,9 @@
 
 [简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English**
 
-[🌐 Homepage (GitHub Pages)](https://kaelzhang321.github.io/PawCursor-macOS/) · [📦 Download macOS Release](https://github.com/KaelZhang321/PawCursor-macOS/releases) · [🐱 See Studio](docs/images/studio-cat-en.png) · [💬 Issues](https://github.com/KaelZhang321/PawCursor-macOS/issues)
+[🌐 Homepage (GitHub Pages)](https://kaelzhang321.github.io/KaelCat/) · [📦 Download macOS Release](https://github.com/KaelZhang321/KaelCat/releases) · [🐱 See Studio](docs/images/studio-cat-en.png) · [💬 Issues](https://github.com/KaelZhang321/KaelCat/issues)
 
-<img src="docs/images/studio-duo-en.png" width="980" alt="PawCursor for macOS Studio in Duo mode: live 60fps preview of Siamese kitten and classic orange Bubu on the left, interactive controls on the right."/>
+<img src="docs/images/studio-duo-en.png" width="980" alt="KaelCat for macOS Studio in Duo mode: live 60fps preview of Siamese kitten and classic orange Bubu on the left, interactive controls on the right."/>
 
 <sub>A 100% native macOS port of <a href="https://github.com/miniongk/PawCursor">miniongk/PawCursor 2.0</a> — featuring the volumetric 3D kitten, 41 figurines, Duo chase, toy cursors, and 5-language Studio.</sub>
 
@@ -24,15 +24,15 @@
 
 **macOS 13.0+ (Apple Silicon)** · Standalone Native App (~6 MB) · Fully Offline
 
-1. Download `PawCursor-2.1.0-macOS-arm64.dmg` (or `.zip`) from [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases).
-2. Drag `PawCursor.app` into **Applications** and open it.
-   > For ad-hoc signed builds, if macOS warns about an unidentified developer on first launch, right-click `PawCursor.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/PawCursor.app`.
-3. Press <kbd>Option</kbd> + <kbd>P</kbd> (or click the paw icon in the macOS menu bar) to toggle **PawCursor Studio**.
+1. Download `KaelCat-1.3-macOS-arm64.dmg` (or `.zip`) from [Releases](https://github.com/KaelZhang321/KaelCat/releases).
+2. Drag `KaelCat.app` into **Applications** and open it.
+   > For ad-hoc signed builds, if macOS warns about an unidentified developer on first launch, right-click `KaelCat.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/KaelCat.app`.
+3. Press <kbd>Option</kbd> + <kbd>P</kbd> (or click the paw icon in the macOS menu bar) to toggle **KaelCat Studio**.
 4. Pick a companion under **Partners**, try it in the 60fps stage on the left, then press <kbd>Enter</kbd> or click **Use on desktop**. Press <kbd>Esc</kbd> to keep your current companion.
 
 On the desktop, clicks pass straight through the overlay to apps underneath.
 
-> **Global click & scroll permissions**: Mouse tracking and the <kbd>Option</kbd> + <kbd>P</kbd> hotkey work immediately with **zero permissions**. To enable paw swats and rolls when other apps are focused, grant `PawCursor` access in **System Settings → Privacy & Security → Accessibility / Input Monitoring**.
+> **Global click & scroll permissions**: Mouse tracking and the <kbd>Option</kbd> + <kbd>P</kbd> hotkey work immediately with **zero permissions**. To enable paw swats and rolls when other apps are focused, grant `KaelCat` access in **System Settings → Privacy & Security → Accessibility / Input Monitoring**.
 
 ---
 
@@ -53,7 +53,7 @@ On the desktop, clicks pass straight through the overlay to apps underneath.
 - **Retina HiDPI & Multi-Monitor**: Renders natively at display `backingScaleFactor` across multi-monitor macOS desktops.
 - **Screen Sharing Privacy**: Uses native `NSWindow.sharingType = .none` to stay invisible during screenshots and video calls.
 - **SIP-Safe Toy Cursors & Laser Trail**: Procedural Laser Dot, Dried Fish, Yarn Ball, Feather Wand, Toy Mouse, and custom PNG/ICNS import rendered via a zero-latency click-through cursor overlay + native `NSCursor` inside Studio.
-- **Typing Companion Mode**: While you type in any app, the kitten hops to a spot straight above the mouse cursor (~88 pt) and plays by itself (face wash, kneading, butterfly batting, stretch, spins…), so the text line you are editing stays clear. It returns to the cursor about 2.5 s after the keyboard goes idle. Global keyboard activity needs `PawCursor` enabled under System Settings → Privacy & Security → Input Monitoring.
+- **Typing Companion Mode**: While you type in any app, the kitten hops to a spot straight above the mouse cursor (~88 pt) and plays by itself (face wash, kneading, butterfly batting, stretch, spins…), so the text line you are editing stays clear. It returns to the cursor about 2.5 s after the keyboard goes idle. Global keyboard activity needs `KaelCat` enabled under System Settings → Privacy & Security → Input Monitoring.
 - **Random Quip Bubbles**: Every 35–80 seconds or so the kitten pops a thought balloon above its head with one snarky line, holds it for 4–6 seconds, then fades it out — and it steps aside while you type so the text line stays clear. Toggle it under **Studio → Settings → Cat quips**, or click **Edit quips** and type your own, **one phrase per line (press Return to separate)**; save an empty list or hit **Restore defaults** to bring back the built-in 100 lines. Custom lines live in `~/Library/Application Support/PawCursorFusion/quips.txt`.
 - **5 Languages & Auto Dark Mode**: Simplified Chinese, Traditional Chinese, English, Japanese, and Korean; follows macOS Light/Dark appearance automatically.
 
@@ -65,8 +65,8 @@ Requires macOS 13.0+ and Xcode Command Line Tools (Swift 5.9+):
 
 ```bash
 ./scripts/build_macos_app.sh
-./build/PawCursor.app/Contents/MacOS/PawCursor --test
-open build/PawCursor.app
+./build/KaelCat.app/Contents/MacOS/KaelCat --test
+open build/KaelCat.app
 ```
 
 CLI flags: `--studio`, `--desktop`, `--exit`, `--test`.

@@ -948,7 +948,7 @@ final class FloatingToyCursorWindow {
         p.sharingType = hideFromCapture ? .none : .readOnly
         p.isReleasedWhenClosed = false
         p.hidesOnDeactivate = false
-        p.title = "PawCursor Toy"
+        p.title = "KaelCat Toy"
 
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 32, height: 32))
         view.wantsLayer = true
@@ -1104,7 +1104,7 @@ final class LaserOverlay {
         p.sharingType = .readOnly
         p.isReleasedWhenClosed = false
         p.hidesOnDeactivate = false
-        p.title = "PawCursor Laser"
+        p.title = "KaelCat Laser"
 
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 1, height: 1))
         view.wantsLayer = true

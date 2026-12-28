@@ -5,13 +5,15 @@
 # survive rebuilds and app updates after a one-time grant.
 set -euo pipefail
 
-IDENTITY_NAME="${PAWCURSOR_SIGN_NAME:-PawCursor Local Signing}"
+# Keep the existing certificate CN "PawCursor Local Signing" as default: reusing this exact certificate
+# preserves certificate root hash H"fd83..." in the designated requirement (TCC permissions stay valid).
+IDENTITY_NAME="${KAELCAT_SIGN_NAME:-${PAWCURSOR_SIGN_NAME:-PawCursor Local Signing}}"
 
 if security find-certificate -c "$IDENTITY_NAME" >/dev/null 2>&1; then
   exit 0
 fi
 
-TMP_DIR="$(mktemp -d /tmp/pawcursor-sign.XXXXXX)"
+TMP_DIR="$(mktemp -d /tmp/kaelcat-sign.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 cat > "$TMP_DIR/cert.cnf" << 'EOF'

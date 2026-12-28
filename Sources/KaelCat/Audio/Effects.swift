@@ -74,7 +74,7 @@ final class Effects {
                 defer { done.signal() }
                 self?.audioLoop()
             }
-            t.name = "PawCursor.Audio"
+            t.name = "KaelCat.Audio"
             t.qualityOfService = .userInteractive
             self.worker = t
             t.start()

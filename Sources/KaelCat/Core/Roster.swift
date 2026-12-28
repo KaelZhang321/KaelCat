@@ -257,7 +257,7 @@ final class Roster {
         let dir = file.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         guard let data = text.data(using: .utf8) else {
-            throw NSError(domain: "PawCursor.Roster", code: 1, userInfo: [NSLocalizedDescriptionKey: "UTF-8 encoding failed"])
+            throw NSError(domain: "KaelCat.Roster", code: 1, userInfo: [NSLocalizedDescriptionKey: "UTF-8 encoding failed"])
         }
         try data.write(to: file, options: .atomic)
     }

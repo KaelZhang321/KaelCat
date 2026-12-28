@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="docs/images/icon.png" width="88" alt="PawCursor for macOS"/>
+<img src="docs/images/icon.png" width="88" alt="KaelCat for macOS"/>
 
-# PawCursor for macOS 2.0
+# KaelCat for macOS 1.3
 
 **把 3D 小猫、卜卜和五球请到你的 macOS 桌面。鼠标一动，今天的加场就开始了。🐾💙**
 
@@ -10,9 +10,9 @@
 
 **简体中文** · [繁體中文](README.zh-Hant.md) · [English](README.en.md)
 
-[🌐 官方主页 (GitHub Pages)](https://kaelzhang321.github.io/PawCursor-macOS/) · [📦 下载 macOS Release](https://github.com/KaelZhang321/PawCursor-macOS/releases) · [🐱 看控制台](docs/images/studio-cat.png) · [💬 反馈与建议](https://github.com/KaelZhang321/PawCursor-macOS/issues)
+[🌐 官方主页 (GitHub Pages)](https://kaelzhang321.github.io/KaelCat/) · [📦 下载 macOS Release](https://github.com/KaelZhang321/KaelCat/releases) · [🐱 看控制台](docs/images/studio-cat.png) · [💬 反馈与建议](https://github.com/KaelZhang321/KaelCat/issues)
 
-<img src="docs/images/studio-duo.png" width="980" alt="PawCursor for macOS Studio 双宠预览：左侧 60fps 实时舞台展示暹罗猫与经典橙卜，右侧提供互动说明与追逐控制。"/>
+<img src="docs/images/studio-duo.png" width="980" alt="KaelCat for macOS Studio 双宠预览：左侧 60fps 实时舞台展示暹罗猫与经典橙卜，右侧提供互动说明与追逐控制。"/>
 
 <sub>本仓库为 <a href="https://github.com/miniongk/PawCursor">miniongk/PawCursor 2.0</a> 的 100% 原生 macOS 移植版。全部 3D 体积小猫、41 款公仔、双宠追逐、逗猫指针与 5 国语言控制台均已 1:1 复刻。</sub>
 
@@ -24,15 +24,15 @@
 
 **macOS 13.0+ (Apple Silicon)** · 原生 Swift 独立 App（6 MB）· 完全离线
 
-1. 在 [Releases](https://github.com/KaelZhang321/PawCursor-macOS/releases) 下载最新版本的 `PawCursor-1.3-macOS-arm64.dmg`（或 `.zip`）。
-2. 打开 `.dmg` 将 `PawCursor.app` 拖入「应用程序」文件夹，双击启动。
-   > 若首次启动提示「无法验证开发者」，请右键 `PawCursor.app` → 点击「打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/PawCursor.app`。
-3. 按 <kbd>Option</kbd> + <kbd>P</kbd>（或点击右上角菜单栏猫爪图标）随时呼出 / 收起 **PawCursor Studio** 控制台。
+1. 在 [Releases](https://github.com/KaelZhang321/KaelCat/releases) 下载最新版本的 `KaelCat-1.3-macOS-arm64.dmg`（或 `.zip`）。
+2. 打开 `.dmg` 将 `KaelCat.app` 拖入「应用程序」文件夹，双击启动。
+   > 若首次启动提示「无法验证开发者」，请右键 `KaelCat.app` → 点击「打开」，或在终端执行一次 `xattr -dr com.apple.quarantine /Applications/KaelCat.app`。
+3. 按 <kbd>Option</kbd> + <kbd>P</kbd>（或点击右上角菜单栏猫爪图标）随时呼出 / 收起 **KaelCat Studio** 控制台。
 4. 在「伙伴」里挑一只，先在左侧 60fps 实时舞台试一试。喜欢就按 <kbd>Enter</kbd> 或点「换到桌面」，想保留原来的伙伴按 <kbd>Esc</kbd> 即可。
 
 在桌面上，所有点击都会**完全穿透**伙伴传给下方的窗口，不干扰任何日常工作；想放心试动作，留在控制台左侧预览区就好。
 
-> **关于全局点击/滚轮拍爪权限**：鼠标追踪与 <kbd>Option</kbd> + <kbd>P</kbd> 快捷键**无需任何系统权限**即可直接工作。若希望在其他 App 处于前台时也能响应左/右/中键拍爪与滚轮翻滚，请在「系统设置 → 隐私与安全性 → 辅助功能 / 输入监控」中勾选 `PawCursor`。
+> **关于全局点击/滚轮拍爪权限**：鼠标追踪与 <kbd>Option</kbd> + <kbd>P</kbd> 快捷键**无需任何系统权限**即可直接工作。若希望在其他 App 处于前台时也能响应左/右/中键拍爪与滚轮翻滚，请在「系统设置 → 隐私与安全性 → 辅助功能 / 输入监控」中勾选 `KaelCat`。
 
 ---
 
@@ -41,7 +41,7 @@
 在控制台选 **[伙伴 → 五球 → 五球同台](docs/images/studio-five-dark.png)**，把鼠标移到左侧预览区：
 
 <div align="center">
-<img src="docs/images/studio-five-dark.png" width="900" alt="PawCursor for macOS 五球同台暗色模式预览"/>
+<img src="docs/images/studio-five-dark.png" width="900" alt="KaelCat for macOS 五球同台暗色模式预览"/>
 </div>
 
 - **右边的朋友！** 在预览区右半边按一下中键，兽球起跳，冠球、信球、玛球、石球依次接力跟上。
@@ -81,7 +81,7 @@
 <img src="docs/images/studio-cursor.png" width="760" alt="逗猫指针与激光拖尾设置"/>
 </div>
 
-- **打字不挡字**：在任意 App 里敲键盘时，小猫会自动搬到鼠标光标正上方约 88pt 处自己玩耍（洗脸、踩奶、扑蝴蝶、伸懒腰、转圈等），键盘停下约 2.5 秒后回到光标旁。在其他 App 前台时生效需在「系统设置 → 隐私与安全性 → 输入监控」中勾选 `PawCursor`。
+- **打字不挡字**：在任意 App 里敲键盘时，小猫会自动搬到鼠标光标正上方约 88pt 处自己玩耍（洗脸、踩奶、扑蝴蝶、伸懒腰、转圈等），键盘停下约 2.5 秒后回到光标旁。在其他 App 前台时生效需在「系统设置 → 隐私与安全性 → 输入监控」中勾选 `KaelCat`。
 - **小猫语录气泡**：小猫会不定时（约 35–80 秒一次）在头顶冒一句搞怪语录，每次只显示一句、约 4–6 秒后淡出，30/60/120Hz 帧率下都不影响追逐。打字时自动让位，不会挡住正在输入的文字。打开 **Studio → 设置 → 小猫语录** 可开关，点「编辑语录」按**每行一句（回车换行）**替换成你自己的话；留空保存或点「恢复默认」即可还原内置 100 句（自定义内容保存在 `~/Library/Application Support/PawCursorFusion/quips.txt`）。
 - **固定位置**：卜卜和五球可跟随鼠标，也可固定在四角或任意自选坐标。打开控制台后把鼠标移到目标点（不要点击），按 <kbd>F2</kbd> 取点，再按 <kbd>Enter</kbd> 确认。
 - **切回上一位**：右键点击右上角菜单栏猫爪图标，选「切回」。
@@ -97,14 +97,14 @@
 需要 macOS 13.0+ 与 Xcode Command Line Tools（Swift 5.9+）：
 
 ```bash
-# 1. 编译 Release 并打包签名 build/PawCursor.app
+# 1. 编译 Release 并打包签名 build/KaelCat.app
 ./scripts/build_macos_app.sh
 
 # 2. 运行全量无头回归自测（53 款角色 / 848 帧 / 14 花色 / 16 动作 / 30·60·120Hz / 双宠 / 5 语言）
-./build/PawCursor.app/Contents/MacOS/PawCursor --test
+./build/KaelCat.app/Contents/MacOS/KaelCat --test
 
 # 3. 启动桌面伙伴
-open build/PawCursor.app
+open build/KaelCat.app
 ```
 
 支持命令行参数：`--studio`（启动时展开控制台）、`--desktop`（静默进入桌面）、`--exit`（向已运行实例发送优雅退出信号）、`--test`（全量自测）。

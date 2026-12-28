@@ -111,8 +111,8 @@ final class AppLocale {
     static let all: [AppLocale] = [
         // 0: Simplified Chinese (zh-CN)
         AppLocale(
-            trayText: "PawCursor · Option+P 或点击菜单栏打开面板",
-            studioTitle: "PawCursor Studio",
+            trayText: "KaelCat · Option+P 或点击菜单栏打开面板",
+            studioTitle: "KaelCat Studio",
             stageTitle: "实时互动舞台",
             hotkeyHint: "按 Option+P 随时打开/隐藏面板；关闭窗口仅隐藏，小猫继续在桌面陪伴。",
             tabLook: "外观花色",
@@ -134,7 +134,7 @@ final class AppLocale {
             languageSection: "界面语言",
             pause: "暂停跟随",
             resume: "继续跟随",
-            quit: "退出 PawCursor",
+            quit: "退出 KaelCat",
             mute: "静音",
             timeout: "启动超时",
             runningNote: "正在桌面陪伴中",
@@ -147,8 +147,8 @@ final class AppLocale {
         ),
         // 1: Traditional Chinese (zh-TW)
         AppLocale(
-            trayText: "PawCursor · Option+P 或點按選單列開啟面板",
-            studioTitle: "PawCursor Studio",
+            trayText: "KaelCat · Option+P 或點按選單列開啟面板",
+            studioTitle: "KaelCat Studio",
             stageTitle: "即時互動舞台",
             hotkeyHint: "按 Option+P 隨時打開/隱藏面板；關閉視窗僅隱藏，小貓繼續陪伴桌面。",
             tabLook: "外觀花色",
@@ -170,7 +170,7 @@ final class AppLocale {
             languageSection: "介面語言",
             pause: "暫停跟隨",
             resume: "繼續跟隨",
-            quit: "退出 PawCursor",
+            quit: "退出 KaelCat",
             mute: "靜音",
             timeout: "啟動逾時",
             runningNote: "正在桌面陪伴中",
@@ -183,8 +183,8 @@ final class AppLocale {
         ),
         // 2: English (en)
         AppLocale(
-            trayText: "PawCursor · Option+P or click menu bar for Studio",
-            studioTitle: "PawCursor Studio",
+            trayText: "KaelCat · Option+P or click menu bar for Studio",
+            studioTitle: "KaelCat Studio",
             stageTitle: "Live Stage",
             hotkeyHint: "Press Option+P anytime to toggle this window. Closing hides it while your kitten stays active.",
             tabLook: "Coats",
@@ -206,7 +206,7 @@ final class AppLocale {
             languageSection: "Interface Language",
             pause: "Pause",
             resume: "Resume",
-            quit: "Quit PawCursor",
+            quit: "Quit KaelCat",
             mute: "Mute",
             timeout: "Startup timed out",
             runningNote: "Active on desktop",
@@ -219,8 +219,8 @@ final class AppLocale {
         ),
         // 3: Japanese (ja)
         AppLocale(
-            trayText: "PawCursor · Option+P またはメニューバーで設定を開く",
-            studioTitle: "PawCursor Studio",
+            trayText: "KaelCat · Option+P またはメニューバーで設定を開く",
+            studioTitle: "KaelCat Studio",
             stageTitle: "ライブステージ",
             hotkeyHint: "Option+P でいつでも開閉できます。閉じても子猫はデスクトップに残ります。",
             tabLook: "毛色",
@@ -255,8 +255,8 @@ final class AppLocale {
         ),
         // 4: Korean (ko)
         AppLocale(
-            trayText: "PawCursor · Option+P 또는 메뉴 막대에서 패널 열기",
-            studioTitle: "PawCursor Studio",
+            trayText: "KaelCat · Option+P 또는 메뉴 막대에서 패널 열기",
+            studioTitle: "KaelCat Studio",
             stageTitle: "실시간 무대",
             hotkeyHint: "Option+P 로 언제든 패널을 열 수 있습니다. 창을 닫아도 고양이는 계속 함께합니다.",
             tabLook: "털색",
@@ -278,7 +278,7 @@ final class AppLocale {
             languageSection: "인터페이스 언어",
             pause: "일시정지",
             resume: "다시 시작",
-            quit: "PawCursor 종료",
+            quit: "KaelCat 종료",
             mute: "음소거",
             timeout: "시작 시간 초과",
             runningNote: "바탕화면에서 활동 중",
@@ -315,19 +315,19 @@ final class AppLocale {
         for i in 0..<all.count {
             let loc = all[i]
             if loc.trayText.isEmpty || loc.trayText.count > 63 {
-                throw NSError(domain: "PawCursor.Locale", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid tray text for locale \(i)"])
+                throw NSError(domain: "KaelCat.Locale", code: 1, userInfo: [NSLocalizedDescriptionKey: "Invalid tray text for locale \(i)"])
             }
             if loc.coats.count != coatCount {
-                throw NSError(domain: "PawCursor.Locale", code: 2, userInfo: [NSLocalizedDescriptionKey: "Coat label mismatch for locale \(i)"])
+                throw NSError(domain: "KaelCat.Locale", code: 2, userInfo: [NSLocalizedDescriptionKey: "Coat label mismatch for locale \(i)"])
             }
             if loc.cursors.count != cursorToyCount {
-                throw NSError(domain: "PawCursor.Locale", code: 3, userInfo: [NSLocalizedDescriptionKey: "Cursor label mismatch for locale \(i)"])
+                throw NSError(domain: "KaelCat.Locale", code: 3, userInfo: [NSLocalizedDescriptionKey: "Cursor label mismatch for locale \(i)"])
             }
             if loc.studioActions.count != actionCount {
-                throw NSError(domain: "PawCursor.Locale", code: 4, userInfo: [NSLocalizedDescriptionKey: "Studio action mismatch for locale \(i)"])
+                throw NSError(domain: "KaelCat.Locale", code: 4, userInfo: [NSLocalizedDescriptionKey: "Studio action mismatch for locale \(i)"])
             }
             if loc.sizes.count != 3 {
-                throw NSError(domain: "PawCursor.Locale", code: 5, userInfo: [NSLocalizedDescriptionKey: "Size label mismatch for locale \(i)"])
+                throw NSError(domain: "KaelCat.Locale", code: 5, userInfo: [NSLocalizedDescriptionKey: "Size label mismatch for locale \(i)"])
             }
         }
     }

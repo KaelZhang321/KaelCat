@@ -149,10 +149,10 @@ extension StudioWindow {
     func flag(_ g: CGContext, _ y: CGFloat, _ label: String, _ tag: String, _ on: Bool) {
         let row = Self.r(Self.rx, y, Self.rw, 46)
         let hover = isHover(tag, 0)
-        Self.fillRound(g, row, 11, hover ? peach : soft, hover ? accent : line, 1)
-        write(g, label, Self.r(Self.rx + 14, y, Self.rw - 80, 46), 13, ink, bold: true, left: true)
-        let x = Self.rx + Self.rw - 57
-        Self.fillRound(g, Self.r(x, y + 12, 42, 22), 11, on ? accent : Self.c(dark ? 0x596270 : 0xc3c7ce), .clear, 0)
+        Self.fillRound(g, row, 12, hover ? peach : soft, hover ? accent : line, 1)
+        write(g, label, Self.r(Self.rx + 14, y, Self.rw - 80, 46), 13, ink, bold: false, left: true)
+        let x = Self.rx + Self.rw - 58
+        Self.fillRound(g, Self.r(x, y + 12, 42, 22), 11, on ? accent : Self.c(dark ? 0x4b5260 : 0xd2d5dc), .clear, 0)
         Self.dot(g, x + (on ? 31 : 11), y + 23, 8, .white)
         addZone(row, tag, 0)
     }
@@ -161,9 +161,9 @@ extension StudioWindow {
         let row = Self.r(x, y, w, 40)
         let hover = isHover(tag, 0)
         Self.fillRound(g, row, 11, hover ? peach : soft, hover ? accent : line, 1)
-        write(g, label, Self.r(x + 12, y, w - 66, 40), 12.5, ink, bold: true, left: true)
+        write(g, label, Self.r(x + 12, y, w - 64, 40), 12.5, ink, bold: false, left: true)
         let tx = x + w - 52
-        Self.fillRound(g, Self.r(tx, y + 10, 40, 21), 10.5, on ? accent : Self.c(dark ? 0x596270 : 0xc3c7ce), .clear, 0)
+        Self.fillRound(g, Self.r(tx, y + 10, 40, 21), 10.5, on ? accent : Self.c(dark ? 0x4b5260 : 0xd2d5dc), .clear, 0)
         Self.dot(g, tx + (on ? 29 : 11), y + 20.5, 7.5, .white)
         addZone(row, tag, 0)
     }
@@ -331,29 +331,47 @@ extension StudioWindow {
 
 
     func options(_ g: CGContext) {
-        let ql = Quips.labels(current.lang)
-        write(g, words.audio + "   ·   " + (family >= 0 && family < words.families.count ? words.families[family] : words.families.first ?? ""), Self.r(Self.rx, 138, Self.rw - 185, 32), 15, ink, bold: true, left: true)
-        btn(g, Self.r(Self.rx + 379, 139, 170, 32), book.muted ? words.soundOn : words.muteAll, "mute", 0, on: book.muted, size: 12.5)
-        bar(g, Self.r(Self.rx, 178, Self.rw, 40), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12.5)
-        write(g, words.soundTip, Self.r(Self.rx, 220, Self.rw, 23), 11.5, muted, bold: false, left: true)
+        // Page header
+        write(g, t("设置", "Settings"), Self.r(Self.rx, 132, Self.rw - 180, 30), 16, ink, bold: true, left: true)
+        btn(g, Self.r(Self.rx + 389, 132, 160, 32), book.muted ? words.soundOn : words.muteAll, "mute", 0, on: book.muted, size: 12)
+        write(g, t("声音、桌面交互、打字陪伴与界面语言偏好", "Audio, desktop behavior, typing companion & language"),
+              Self.r(Self.rx, 160, Self.rw, 20), 11.5, muted, left: true)
 
-        // Desktop behaviour (2.3 parity): typing companion, distance, calm mode, quips, capture privacy
-        flagW(g, Self.rx, 238, 270, t("打字陪伴", "Typing companion"), "typingCompanion", current.typingCompanion)
-        flagW(g, Self.rx + 281, 238, 268, t("减少动态", "Reduce motion"), "reduceMotion", current.reduceMotion)
-        flagW(g, Self.rx, 282, 270, t("身体描边", "Body outline"), "bodyOutline", current.bodyOutline)
-        flagW(g, Self.rx + 281, 282, 268, t("智能避让", "Smart space"), "smartSpace", current.smartSpace)
-        flagW(g, Self.rx, 326, 270, words.privacy, "captureHide", current.hideFromCapture)
-        write(g, t("语录设置已移至「陪伴」页 ›", "Quip controls moved to Companion tab ›"), Self.r(Self.rx, 372, Self.rw, 28), 12, muted, bold: false, left: true)
-        write(g, t("打字陪伴距离", "Companion distance"), Self.r(Self.rx, 418, 200, 28), 13, ink, bold: true, left: true)
-        bar(g, Self.r(Self.rx + 196, 414, 353, 34), [t("贴近", "Close"), t("适中", "Medium"), t("稍远", "Far")], current.typingDistance, "typingDistance", 12)
-        write(g, loc.languageSection, Self.r(Self.rx, 454, Self.rw, 24), 13, ink, bold: true, left: true)
-        bar(g, Self.r(Self.rx, 478, Self.rw, 34), AppLocale.nativeNames, current.lang, "lang", 12)
-        write(g, words.hotkeyHint, Self.r(Self.rx, 515, Self.rw, 22), 11.5, muted, bold: false, left: true)
-        divider(g, Self.rx, 543, Self.rx + Self.rw)
-        write(g, "PawCursor   \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3")", Self.r(Self.rx, 553, 273, 42), 12.5, muted, bold: true, left: true)
-        let exit = Self.r(Self.rx + 315, 553, 234, 42)
-        Self.fillRound(g, exit, 11, isHover("quit", 0) ? peach : soft, line, 1)
-        write(g, loc.quit, exit, 13, warning, bold: true)
+        // Group 1: audio card (background card wraps controls without changing hit rects)
+        Self.fillRound(g, Self.r(Self.rx - 8, 186, Self.rw + 16, 88), 14, soft, line, 1)
+        write(g, t("伙伴音量", "Companion volume") + "  ·  " + (family >= 0 && family < words.families.count ? words.families[family] : ""),
+              Self.r(Self.rx + 8, 194, Self.rw - 16, 22), 12.5, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx, 220, Self.rw, 40), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12.5)
+        write(g, words.soundTip, Self.r(Self.rx, 278, Self.rw, 20), 11, muted, left: true)
+
+        // Group 2: desktop behavior card
+        Self.fillRound(g, Self.r(Self.rx - 8, 306, Self.rw + 16, 148), 14, soft, line, 1)
+        flagW(g, Self.rx, 314, 268, t("打字陪伴", "Typing companion"), "typingCompanion", current.typingCompanion)
+        flagW(g, Self.rx + 281, 314, 268, t("减少动态", "Reduce motion"), "reduceMotion", current.reduceMotion)
+        flagW(g, Self.rx, 358, 268, t("身体描边", "Body outline"), "bodyOutline", current.bodyOutline)
+        flagW(g, Self.rx + 281, 358, 268, t("智能避让", "Smart space"), "smartSpace", current.smartSpace)
+        flagW(g, Self.rx, 402, 268, words.privacy, "captureHide", current.hideFromCapture)
+        write(g, t("语录与提醒在「陪伴」页", "Quips & reminders in Care tab"),
+              Self.r(Self.rx + 281, 402, 268, 40), 11.5, muted, left: true)
+
+        // Typing companion distance row
+        write(g, t("打字陪伴距离", "Typing distance"), Self.r(Self.rx, 460, 126, 34), 12.5, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx + 130, 460, Self.rw - 130, 34),
+            [t("贴近", "Close"), t("适中", "Medium"), t("稍远", "Far")], current.typingDistance, "typingDistance", 12)
+
+        // Language section
+        write(g, loc.languageSection, Self.r(Self.rx, 504, Self.rw, 22), 12.5, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx, 528, Self.rw, 34), AppLocale.nativeNames, current.lang, "lang", 12)
+
+        // Footer brand version + quit button
+        Self.fillRound(g, Self.r(Self.rx, 574, 26, 26), 7, accent, .clear, 0)
+        Self.drawPawIcon(g, Self.rx + 13, 587, .white, 1.05)
+        let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3"
+        write(g, "KaelCat  \(ver)", Self.r(Self.rx + 34, 572, 250, 30), 13, ink, bold: true, left: true)
+        write(g, words.hotkeyHint, Self.r(Self.rx, 608, Self.rw - 10, 20), 10.5, muted, left: true)
+        let exit = Self.r(Self.rx + 315, 566, 234, 36)
+        Self.fillRound(g, exit, 11, isHover("quit", 0) ? peach : soft, isHover("quit", 0) ? warning : line, 1)
+        write(g, loc.quit, exit, 12.5, warning, bold: true)
         addZone(exit, "quit", 0)
     }
 
