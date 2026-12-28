@@ -265,6 +265,57 @@ enum MotionChecks {
             try require(settledMinAbovePx >= requiredAbovePx || settledMinSidePx >= requiredSidePx,
                         hz, "track \(tIdx) kitten settled over/under cursor (minAbovePx=\(settledMinAbovePx), minSidePx=\(settledMinSidePx))")
         }
+        // 3. No-teleport check: after cat drifts below cursor and cursor abruptly stops (or
+        // oscillates around the screen-top side-fallback threshold), per-frame speed must
+        // stay within natural gait bounds instead of snapping `center` in one frame.
+        for scenario in 0..<2 {
+            let cat = Kitten()
+            var maxSettleSpeed: Double = 0
+            var maxFrameStep: Double = 0
+            for i in 0..<(7 * hz) {
+                let t = Double(i) / Double(hz)
+                var s = FrameInput()
+                s.time = 1.0 + t
+                s.dt = 1.0 / Double(hz)
+                s.reset = (i == 0)
+                s.width = 1920
+                s.height = 1080
+                s.unit = unit
+                if scenario == 0 {
+                    // Gentle drift down past cat so cat lags underneath, then sudden full stop.
+                    if t < 1.2 {
+                        let u = t / 1.2
+                        s.x = 700
+                        s.y = 480 + 150 * (u * u * (3 - 2 * u))
+                    } else {
+                        s.x = 700
+                        s.y = 630
+                    }
+                } else {
+                    // Oscillate around top-edge boundary where above <-> side placement switches.
+                    let boundaryScreenY = topZ * Axes.below * unit + (Pursuit.minAboveClearance / Axes.below) * Axes.below * unit
+                    if t < 1.0 {
+                        s.x = 700; s.y = 320
+                    } else {
+                        s.x = 700
+                        s.y = boundaryScreenY + 8.0 * sin(t * 9.0)
+                    }
+                }
+                let px = cat.x, py = cat.y
+                cat.step(s)
+                if i > 0 {
+                    let dx = cat.x - px, dy = cat.y - py
+                    let spd = sqrt(dx * dx + dy * dy) / s.dt
+                    let windowStart: Double = scenario == 0 ? 1.2 : 1.0
+                    if t >= windowStart && cat.state != "pounce" {
+                        maxSettleSpeed = max(maxSettleSpeed, spd)
+                        maxFrameStep = max(maxFrameStep, sqrt(dx * dx + dy * dy))
+                    }
+                }
+            }
+            try require(maxSettleSpeed < 1350.0 && maxFrameStep < (1350.0 / Double(hz)) * 1.15,
+                        hz, "teleport-like jump detected in scenario \(scenario) (maxSpd=\(maxSettleSpeed) px/s, maxFrameStep=\(maxFrameStep) px)")
+        }
     }
 
     static func verify() throws {

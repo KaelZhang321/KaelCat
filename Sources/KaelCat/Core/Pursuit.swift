@@ -11,6 +11,10 @@ final class Pursuit {
     static let minAboveClearance: Double = 10.0
     // Horizontal stand-off when the cursor is too close to the screen top for above placement.
     static let sideClearanceX: Double = 56.0
+    // Extra clearance above cursor required to leave top-edge side-fallback mode (hysteresis).
+    static let sideExitExtraAbove: Double = 28.0
+    // Max screen-equivalent ground speed for safety correction (brisk trot, never a snap).
+    static let maxClearanceCorrectSpeed: Double = 340.0
 
     var boundTopZ: Double = 66.0 / Axes.below
     var boundMinX: Double = 8.0
@@ -47,6 +51,8 @@ final class Pursuit {
     private var count: Int = 0
     private var index: Int = 0
     private var backing = false
+    private var sideFallbackActive = false
+    private var sideFallbackDir: Double = 1
 
     @inline(__always) private static func sign(_ x: Double) -> Double {
         return x > 0 ? 1 : (x < 0 ? -1 : 0)
@@ -110,6 +116,37 @@ final class Pursuit {
         drag = .zero; inertia = .zero; chaseVel = .zero
         pivoting = false
         backing = false
+        sideFallbackActive = false
+        sideFallbackDir = center.x >= point.x ? 1 : -1
+    }
+
+    /// Smoothly moving safe target with hysteresis on top-edge mode and side direction so
+    /// the target itself never flips back and forth frame to frame.
+    func safeAnchorTarget() -> V {
+        let ceilingZ = cursor.z - Pursuit.minAboveClearance / Axes.below
+        let exitCeilingZ = cursor.z - (Pursuit.minAboveClearance + Pursuit.sideExitExtraAbove) / Axes.below
+        if !sideFallbackActive && ceilingZ < boundTopZ {
+            sideFallbackActive = true
+            sideFallbackDir = abs(center.x - cursor.x) > 4 ? (center.x >= cursor.x ? 1 : -1) : sideFallbackDir
+        } else if sideFallbackActive && exitCeilingZ >= boundTopZ {
+            sideFallbackActive = false
+        }
+        if !sideFallbackActive {
+            let x = Ease.bound(center.x, boundMinX, boundMaxX)
+            let z = Ease.bound(center.z, boundTopZ, ceilingZ)
+            return V(x, 0, z)
+        }
+        let leftRoom = cursor.x - boundMinX
+        let rightRoom = boundMaxX - cursor.x
+        var dir = sideFallbackDir
+        if dir > 0 && rightRoom < Pursuit.sideClearanceX && leftRoom >= Pursuit.sideClearanceX { dir = -1 }
+        if dir < 0 && leftRoom < Pursuit.sideClearanceX && rightRoom >= Pursuit.sideClearanceX { dir = 1 }
+        sideFallbackDir = dir
+        var sx = cursor.x + dir * Pursuit.sideClearanceX
+        if boundMaxX > boundMinX { sx = Ease.bound(sx, boundMinX, boundMaxX) }
+        let upperZ = max(cursor.z, boundTopZ)
+        let z = Ease.bound(center.z, boundTopZ, upperZ)
+        return V(sx, 0, z)
     }
 
     func pivot(to: Double, rate: Double) {
@@ -193,6 +230,7 @@ final class Pursuit {
         curb = speed * sqrt(normal.x * normal.x + 0.72 * 0.72 * normal.z * normal.z)
         pivoting = false
         backing = false
+        sideFallbackActive = false
     }
 
     func follow(_ goal: V, lead: V, dt: Double, freeze: Bool, brake: Bool, fastReturn: Bool, avoidCursorBelow: Bool = true) {
@@ -308,11 +346,17 @@ final class Pursuit {
             chaseVel = .zero
         }
         if avoidCursorBelow && !freeze && screenSpeed < 180 {
-            // Hard geometric safety net while actively moving: cat ground never settles under cursor tip.
-            let safe = Pursuit.clearAnchor(center, cursor: cursor, topZ: boundTopZ, minX: boundMinX, maxX: boundMaxX)
-            if abs(safe.x - center.x) > 1e-9 || abs(safe.z - center.z) > 1e-9 {
-                center = safe
-                if chaseVel.z > 0 { chaseVel.z = 0 }
+            // Rate-limited smooth correction toward a safe spot (feet above cursor, or beside
+            // it near screen top). Never overwrite center directly — that caused teleports.
+            // Displacement participates in travel below so leg gait matches real motion.
+            let safe = safeAnchorTarget()
+            let dx = safe.x - center.x
+            let dzScreen = (safe.z - center.z) * Axes.below
+            let dist = sqrt(dx * dx + dzScreen * dzScreen)
+            if dist > 1e-6 {
+                let stepLen = min(dist, Pursuit.maxClearanceCorrectSpeed * dt)
+                center.x += (dx / dist) * stepLen
+                center.z += ((dzScreen / Axes.below) / dist) * stepLen
             }
         }
         if pivoting && abs(Ease.delta(yaw - rotationGoal)) < 0.03 {
