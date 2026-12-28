@@ -517,11 +517,16 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         stageYarn.step(dt: dt, pointer: yarnAnchor, time: now)
         if family == 0 {
             let u = Double(kittenZoom)
+            stageYarn.ballScale = CGFloat(kittenZoom / 1.16)
             let ballStage = CGPoint(x: min(277, max(83, stageYarn.ballCenter.x)), y: min(225, max(165, stageYarn.ballCenter.y)))
-            let stagePlayActive = current.yarnString && inside
             var playDec: YarnPlayController.Decision? = nil
-            if stagePlayActive {
-                playDec = previewPlay.step(dt: dt, catGround: CGPoint(x: previewKitten.x, y: previewKitten.y), ball: ballStage, catState: previewKitten.state)
+            var stagePlayActive = false
+            if current.yarnString && inside {
+                let pd = previewPlay.step(dt: dt, catGround: CGPoint(x: previewKitten.x, y: previewKitten.y), ball: ballStage, catState: previewKitten.state)
+                if pd.engaged {
+                    playDec = pd
+                    stagePlayActive = true
+                }
             }
             let chasePoint = playDec?.target ?? (current.yarnString ? stageYarn.ballCenter : stagePointer)
             let f = FrameInput(

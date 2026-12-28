@@ -1160,20 +1160,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // While the user is typing, the kitten plays above the cursor (typingAdjusted).
         // Otherwise, when yarn string mode is enabled, the kitten chases, pounces on and bats the yarn ball.
         let typingNow = isTypingMode(now: liveInput.time)
-        let playActive = yarnStringActive && !typingNow
+        // Yarn ball scales proportionally with the current animal's body scale (medium cat catScale=1.16 -> 1x).
+        yarnStringPhysics.ballScale = CGFloat(scale / 1.16)
+        let canPlayWindow = yarnStringActive && !typingNow
         var catSample = typingAdjusted(liveInput, dt: liveInput.dt)
         var playDecision: YarnPlayController.Decision? = nil
-        if playActive {
+        var playEngaged = false
+        if canPlayWindow {
             let catGround = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi)
             let pd = yarnPlay.step(dt: liveInput.dt, catGround: catGround, ball: yarnStringPhysics.ballCenter, catState: kitten.state)
-            playDecision = pd
-            catSample.pointer = AppController.catChasePointer(
-                realPointer: catSample.pointer,
-                yarnActive: true,
-                yarnBall: pd.target,
-                typingActive: false
-            )
-            catSample.grab = false
+            if pd.engaged {
+                playEngaged = true
+                playDecision = pd
+                catSample.pointer = AppController.catChasePointer(
+                    realPointer: catSample.pointer,
+                    yarnActive: true,
+                    yarnBall: pd.target,
+                    typingActive: false
+                )
+                catSample.grab = false
+            }
         }
         let pose = renderCat(catSample, playDecision: playDecision)
         if paused || !ready {
@@ -1181,8 +1187,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
-        // Physical two-way interaction: paw strikes and pounce landings kick the yarn ball, body contact nudges it.
-        if playActive {
+        // Physical two-way contact only during active random play bouts.
+        if playEngaged {
             let catGroundNow = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi)
             applyYarnBallContact(catGround: catGroundNow, poseHit: pose.hit, poseState: pose.state)
         }
@@ -1787,6 +1793,24 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
                    let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
                     try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-pointer-yarn.png"))
+                }
+                // Close-up of volumetric 2.5D yarn balls at small/medium/large animal scales for visual QA.
+                for (name, bscale, rdraw) in [("small", CGFloat(0.70/1.16), CGFloat(22.0)), ("mid", CGFloat(1.0), CGFloat(36.0)), ("large", CGFloat(1.54/1.16), CGFloat(48.0))] {
+                    let qb = PixelBuffer(width: 320, height: 320)
+                    let qctx = qb.context
+                    qctx.setFillColor(ARGBColor(argb: 0xfffff3e2).cgColor)
+                    qctx.fill(CGRect(x: 0, y: 0, width: 320, height: 320))
+                    let qphys = YarnStringPhysics()
+                    qphys.ballScale = bscale
+                    qphys.reset(pointer: CGPoint(x: 100, y: 40))
+                    for k in 0..<36 {
+                        qphys.step(dt: 1.0/60.0, pointer: CGPoint(x: 100 + CGFloat(k)*2.2, y: 40 + CGFloat(k)*0.8), time: Double(k)/60.0)
+                    }
+                    // Render string separately, then draw the ball enlarged to inspect strand texture.
+                    YarnStringRenderer.drawYarnBallForQA(qctx, physics: qphys, center: CGPoint(x: 165, y: 195), radius: rdraw)
+                    if let cg = qb.makeCGImage(), let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("yarn-ball-\(name).png"))
+                    }
                 }
             }
             }

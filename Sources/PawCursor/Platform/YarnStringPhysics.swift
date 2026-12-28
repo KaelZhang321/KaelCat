@@ -21,6 +21,9 @@ final class YarnStringPhysics {
     private var initialized = false
     private var lastSimSubstepH: CGFloat = 0.001
     private(set) var ballAngle: CGFloat = 0.2
+    /// Proportional yarn ball size factor driven by the current animal's body scale (1.0 = medium cat).
+    var ballScale: CGFloat = 1.0
+    var effectiveBallRadius: CGFloat { Self.ballRadius * max(0.55, min(1.75, ballScale)) }
     private(set) var twistPhase: CGFloat = 0
     private(set) var lastMotion: Double = 0
     var isSwinging: Bool { lastMotion > 0.13 }
@@ -198,9 +201,13 @@ final class YarnStringPhysics {
 
 /// Draws the twisted yarn string and woven yarn ball in the context's current coordinate space.
 enum YarnStringRenderer {
-    private static let outline = ARGBColor(argb: 0xff5c2635)
-    private static let strand = ARGBColor(argb: 0xfff19ab2)
-    private static let strandHi = ARGBColor(argb: 0xffffe0e9)
+    private static let outline = ARGBColor(argb: 0xff8c3350)
+    private static let strand = ARGBColor(argb: 0xfff283a3)
+    private static let strandHi = ARGBColor(argb: 0xffffe3ec)
+
+    static func drawYarnBallForQA(_ ctx: CGContext, physics: YarnStringPhysics, center: CGPoint, radius r: CGFloat) {
+        drawYarnBall(ctx, center: center, radius: r, angle: physics.ballAngle)
+    }
 
     static func draw(_ ctx: CGContext, physics: YarnStringPhysics) {
         let pts = physics.points
@@ -213,97 +220,254 @@ enum YarnStringRenderer {
         }
         curve.addLine(to: pts[pts.count - 1])
 
+        let lwScale = 0.74 + 0.26 * max(0.55, min(1.75, physics.ballScale))
         ctx.saveGState()
         ctx.setLineCap(.round)
         ctx.setLineJoin(.round)
         ctx.addPath(curve)
         ctx.setStrokeColor(outline.cgColor)
-        ctx.setLineWidth(4.6)
+        ctx.setLineWidth(4.4 * lwScale)
         ctx.strokePath()
 
         ctx.addPath(curve)
         ctx.setStrokeColor(strand.cgColor)
-        ctx.setLineWidth(2.8)
+        ctx.setLineWidth(2.7 * lwScale)
         ctx.strokePath()
 
         ctx.setLineDash(phase: physics.twistPhase, lengths: [2.3, 4.4])
         ctx.addPath(curve)
         ctx.setStrokeColor(strandHi.cgColor)
-        ctx.setLineWidth(1.2)
+        ctx.setLineWidth(1.15 * lwScale)
         ctx.strokePath()
         ctx.setLineDash(phase: 0, lengths: [])
         ctx.restoreGState()
 
-        drawYarnBall(ctx, center: pts[pts.count - 1], radius: YarnStringPhysics.ballRadius, angle: physics.ballAngle)
+        drawYarnBall(ctx, center: pts[pts.count - 1], radius: physics.effectiveBallRadius, angle: physics.ballAngle)
     }
 
+    /// Renders a volumetric 2.5D yarn ball matching the cats' 3D ray-cast look:
+    /// per-pixel sphere normals, 6 families of 3D great-circle yarn wraps with cylindrical strand
+    /// cross-sections and deep groove AO, wrapped diffuse lighting, satin sheen, warm rim bounce and a
+    /// soft contact shadow. Wraps rotate in true 3D with the ball's rolling motion.
     static func drawYarnBall(_ ctx: CGContext, center: CGPoint, radius r: CGFloat, angle: CGFloat) {
+        guard r > 1, r.isFinite, center.x.isFinite, center.y.isFinite else { return }
         ctx.saveGState()
-        ctx.translateBy(x: center.x, y: center.y)
+        ctx.interpolationQuality = .high
 
-        // Spherical pink body with soft directional light (clipped to the ball circle).
+        // Soft contact shadow lifting the ball off the background (2.5D depth cue).
+        let shadowRect = CGRect(x: center.x - r * 1.12, y: center.y - r * 0.95 + r * 0.26, width: r * 2.24, height: r * 2.24)
         ctx.saveGState()
-        ctx.addEllipse(in: CGRect(x: -r, y: -r, width: r * 2, height: r * 2))
+        ctx.addEllipse(in: shadowRect)
         ctx.clip()
-        if let grad = CGGradient(
+        if let sg = CGGradient(
             colorsSpace: PixelBuffer.colorSpace,
-            colors: [ARGBColor(argb: 0xffffdce6).cgColor, ARGBColor(argb: 0xfff6a0b6).cgColor, ARGBColor(argb: 0xffdf7896).cgColor] as CFArray,
-            locations: [0.0, 0.58, 1.0]
+            colors: [ARGBColor(argb: 0x3d2a0b18).cgColor, ARGBColor(argb: 0x002a0b18).cgColor] as CFArray,
+            locations: [0.0, 1.0]
         ) {
-            ctx.drawRadialGradient(
-                grad,
-                startCenter: CGPoint(x: -r * 0.30, y: -r * 0.32),
-                startRadius: r * 0.08,
-                endCenter: CGPoint(x: r * 0.12, y: r * 0.14),
-                endRadius: r * 1.24,
-                options: []
-            )
+            let sc = CGPoint(x: shadowRect.midX, y: shadowRect.midY)
+            ctx.drawRadialGradient(sg, startCenter: sc, startRadius: r * 0.18, endCenter: sc, endRadius: r * 1.12, options: [])
         }
         ctx.restoreGState()
 
-        // Woven criss-cross strands clipped to the ball and rotated as it rolls.
-        ctx.saveGState()
-        ctx.addEllipse(in: CGRect(x: -r + 0.6, y: -r + 0.6, width: r * 2 - 1.2, height: r * 2 - 1.2))
-        ctx.clip()
-        ctx.rotate(by: angle)
+        // Precompute 3D orientation matrix M = Ry(angle*0.46) * Rx(0.56) * Rz(angle).
+        func rotX(_ a: Double) -> [Double] { let c = cos(a), s = sin(a); return [1,0,0, 0,c,-s, 0,s,c] }
+        func rotY(_ a: Double) -> [Double] { let c = cos(a), s = sin(a); return [c,0,s, 0,1,0, -s,0,c] }
+        func rotZ(_ a: Double) -> [Double] { let c = cos(a), s = sin(a); return [c,-s,0, s,c,0, 0,0,1] }
+        func mul(_ A: [Double], _ B: [Double]) -> [Double] {
+            var o = [Double](repeating: 0, count: 9)
+            for i in 0..<3 { for j in 0..<3 {
+                o[i*3+j] = A[i*3]*B[j] + A[i*3+1]*B[3+j] + A[i*3+2]*B[6+j]
+            } }
+            return o
+        }
+        let m = mul(rotY(Double(angle) * 0.46), mul(rotX(0.56), rotZ(Double(angle))))
+
+        // Layered hand-wound yarn ball structure: a continuous base winding covering the sphere plus two
+        // localized cross-winding bands (like real passes of yarn wrapped around a wedge). Within each pass
+        // strands are long uninterrupted parallel arcs; grooves let the layer underneath peek through.
+        struct Pass {
+            let ax: Double, ay: Double, az: Double // wrap axis (great circles normal to this)
+            let bx: Double, by: Double, bz: Double // band selector direction (pass covers |q.b| < halfAngleSin)
+            let bandCos: Double // sin of band half-width
+            let bandSoft: Double // transition softness
+            let freq: Double, phase: Double
+            let r: Double, g: Double, b: Double
+        }
+        func unit3(_ x: Double, _ y: Double, _ z: Double) -> (Double, Double, Double) {
+            let n = sqrt(x*x + y*y + z*z)
+            return (x/n, y/n, z/n)
+        }
+        let a0 = unit3(0.78, 0.58, 0.20)
+        let a1 = unit3(-0.42, 0.86, 0.30)
+        let b1 = unit3(0.88, -0.40, 0.22)
+        let a2 = unit3(0.30, -0.35, 0.88)
+        let b2 = unit3(-0.35, 0.86, -0.36)
+        let passes: [Pass] = [
+            Pass(ax: a0.0, ay: a0.1, az: a0.2, bx: 0, by: 0, bz: 1, bandCos: 2.0, bandSoft: 1, freq: 15.0, phase: 0.18, r: 247, g: 136, b: 168),
+            Pass(ax: a1.0, ay: a1.1, az: a1.2, bx: b1.0, by: b1.1, bz: b1.2, bandCos: 0.46, bandSoft: 0.08, freq: 14.0, phase: 0.42, r: 242, g: 126, b: 159),
+            Pass(ax: a2.0, ay: a2.1, az: a2.2, bx: b2.0, by: b2.1, bz: b2.2, bandCos: 0.27, bandSoft: 0.06, freq: 16.0, phase: 0.65, r: 250, g: 142, b: 173)
+        ]
+        let invTwoPi = 1.0 / (2.0 * Double.pi)
+
+        // View-space key light from upper-left-front, matching Surface/Fur shading.
+        let lx = -0.4243, ly = -0.5866, lz = 0.6907
+        let hl = 1.0 / sqrt(lx*lx + ly*ly + (lz + 1.0)*(lz + 1.0))
+        let hx = lx * hl, hy = ly * hl, hz = (lz + 1.0) * hl
+
+        let ss = 2.0
+        let side = Int(ceil(2.0 * r * ss)) + 6
+        let buf = PixelBuffer(width: side, height: side)
+        let ptr = buf.pixels
+        let cx = Double(side) * 0.5, cy = Double(side) * 0.5
+        let R = Double(r * ss)
+        let invR = 1.0 / R
+        let outlineR = 136.0, outlineG = 58.0, outlineB = 88.0
+        let shR = 152.0, shG = 42.0, shB = 76.0
+        let grR = 92.0, grG = 22.0, grB = 46.0
+        let halfW = 0.71
+
+        for py in 0..<side {
+            let dy = Double(py) + 0.5 - cy
+            for px in 0..<side {
+                let dx = Double(px) + 0.5 - cx
+                let dist = sqrt(dx*dx + dy*dy)
+                let outAlpha = max(0.0, min(1.0, (R + 1.2*ss - dist) * 0.75))
+                if outAlpha <= 0 { continue }
+                let bodyAlpha = max(0.0, min(1.0, R - dist + 0.5))
+                let rowIdx = py * side + px
+
+                if bodyAlpha <= 0 {
+                    let a = outAlpha * 0.85
+                    ptr[rowIdx] = (UInt32(a * 255) << 24) | (UInt32(outlineR * a) << 16) | (UInt32(outlineG * a) << 8) | UInt32(outlineB * a)
+                    continue
+                }
+
+                let nx0 = dx * invR, ny0 = dy * invR
+                let rr2 = min(0.99999, nx0*nx0 + ny0*ny0)
+                let nz0 = sqrt(1.0 - rr2)
+                let qx = m[0]*nx0 + m[3]*ny0 + m[6]*nz0
+                let qy = m[1]*nx0 + m[4]*ny0 + m[7]*nz0
+                let qz = m[2]*nx0 + m[5]*ny0 + m[8]*nz0
+                let baseNdl = max(0.0, nx0*lx + ny0*ly + nz0*lz)
+
+                var outCr = 0.0, outCg = 0.0, outCb = 0.0
+                var haveColor = false
+
+                for pi in 0..<passes.count {
+                    let ps = passes[pi]
+                    var mask = 1.0
+                    if pi > 0 {
+                        let bp = abs(qx*ps.bx + qy*ps.by + qz*ps.bz)
+                        mask = max(0.0, min(1.0, (ps.bandCos - bp) / ps.bandSoft))
+                        mask = mask * mask * (3.0 - 2.0 * mask) // smoothstep
+                        if mask <= 0.001 { continue }
+                    }
+
+                    let proj = max(-1.0, min(1.0, qx*ps.ax + qy*ps.ay + qz*ps.az))
+                    let th = acos(proj)
+                    let phasePos = th * ps.freq * invTwoPi + ps.phase
+                    let frac = phasePos - floor(phasePos)
+                    let u = (frac - 0.5) * 2.0
+                    let au = abs(u)
+                    // Anti-aliased strand coverage: 1 on yarn strand body, 0 in deep groove between strands.
+                    let cov = max(0.0, min(1.0, (halfW - au) * 9.0))
+                    let un = min(1.0, au / halfW)
+                    let crown = sqrt(max(0.0, 1.0 - un*un))
+
+                    var strandR = grR * (0.45 + 0.55*baseNdl)
+                    var strandG = grG * (0.45 + 0.55*baseNdl)
+                    var strandB = grB * (0.45 + 0.55*baseNdl)
+
+                    if cov > 0.001 {
+                        // Strand tangent in local 3D, normal perturbed across cylindrical cross-section.
+                        let ttx = ps.ay*qz - ps.az*qy
+                        let tty = ps.az*qx - ps.ax*qz
+                        let ttz = ps.ax*qy - ps.ay*qx
+                        let tl = max(1e-6, sqrt(ttx*ttx + tty*tty + ttz*ttz))
+                        let slope = (u / halfW) * 0.95
+                        let vx = qx + (ttx/tl)*slope
+                        let vy = qy + (tty/tl)*slope
+                        let vz = qz + (ttz/tl)*slope
+                        let vl = max(1e-6, sqrt(vx*vx + vy*vy + vz*vz))
+                        let bnx = vx/vl, bny = vy/vl, bnz = vz/vl
+                        // Rotate perturbed normal back to view space via M.
+                        let vnx = m[0]*bnx + m[1]*bny + m[2]*bnz
+                        let vny = m[3]*bnx + m[4]*bny + m[5]*bnz
+                        let vnz = m[6]*bnx + m[7]*bny + m[8]*bnz
+                        let ndl = max(0.0, vnx*lx + vny*ly + vnz*lz)
+                        let wrapDiff = pow(max(0.0, (ndl + 0.22) / 1.22), 1.35)
+                        let ao = 0.58 + 0.42 * crown
+                        let litT = wrapDiff * ao
+                        var sr = shR + (ps.r - shR) * litT
+                        var sg = shG + (ps.g - shG) * litT
+                        var sb = shB + (ps.b - shB) * litT
+                        // Soft woolly sheen + warm rim bounce.
+                        let ndh = max(0.0, vnx*hx + vny*hy + vnz*hz)
+                        let spec = pow(ndh, 20.0) * 0.20 * crown
+                        let rim = pow(1.0 - max(0.0, nz0), 2.5) * 0.12
+                        sr += (255.0 - sr)*spec + 22.0*rim
+                        sg += (238.0 - sg)*spec + 6.0*rim
+                        sb += (246.0 - sb)*spec + 15.0*rim
+                        strandR = sr; strandG = sg; strandB = sb
+                    }
+
+                    // Layer compositing: top pass covers bottom pass only on its strand bodies (cov),
+                    // so dark grooves reveal the underlying yarn pass below, weighted by band mask.
+                    let eff = haveColor ? (mask * cov) : 1.0
+                    let gr = grR * (0.45 + 0.55*baseNdl)
+                    let gg = grG * (0.45 + 0.55*baseNdl)
+                    let gb = grB * (0.45 + 0.55*baseNdl)
+                    if !haveColor {
+                        // Bottom-most pass has a dark crevice floor beneath its strands.
+                        outCr = gr * (1.0 - cov) + strandR * cov
+                        outCg = gg * (1.0 - cov) + strandG * cov
+                        outCb = gb * (1.0 - cov) + strandB * cov
+                        haveColor = true
+                    } else {
+                        outCr = outCr * (1.0 - eff) + strandR * eff
+                        outCg = outCg * (1.0 - eff) + strandG * eff
+                        outCb = outCb * (1.0 - eff) + strandB * eff
+                    }
+                }
+
+                // Subtle global spherical terminator + fiber grain so volume and wool texture unify.
+                let sphereShade = 0.86 + 0.14 * baseNdl
+                let h = sin(Double(px)*12.9898 + Double(py)*78.233) * 43758.5453
+                let grain = (h - floor(h) - 0.5) * 3.5
+                outCr = outCr * sphereShade + grain
+                outCg = outCg * sphereShade + grain * 0.8
+                outCb = outCb * sphereShade + grain
+
+                let br = max(0, min(255, outCr)) / 255.0, bg = max(0, min(255, outCg)) / 255.0, bb = max(0, min(255, outCb)) / 255.0
+                let aO = outAlpha * 0.85 * (1.0 - bodyAlpha)
+                let pr = Int((br * bodyAlpha + outlineR/255.0 * aO) * 255.0)
+                let pg = Int((bg * bodyAlpha + outlineG/255.0 * aO) * 255.0)
+                let pb = Int((bb * bodyAlpha + outlineB/255.0 * aO) * 255.0)
+                let pa = Int(min(1.0, bodyAlpha + aO) * 255.0)
+                ptr[rowIdx] = (UInt32(pa) << 24) | (UInt32(min(pa, pr)) << 16) | (UInt32(min(pa, pg)) << 8) | UInt32(min(pa, pb))
+            }
+        }
+
+        if let img = buf.makeCGImage() {
+            let drawSide = CGFloat(side) / ss
+            ctx.draw(img, in: CGRect(x: center.x - drawSide * 0.5, y: center.y - drawSide * 0.5, width: drawSide, height: drawSide))
+        }
+
+        // A few soft stray yarn fuzz fibers around silhouette for organic softness.
         ctx.setLineCap(.round)
-        for k in 0..<9 {
-            let a = CGFloat(k) * .pi / 4.5
-            let sign: CGFloat = (k % 2 == 0) ? 1.0 : -1.0
-            let factor: CGFloat = 0.30 + 0.14 * CGFloat((k * 7) % 3)
-            let bow: CGFloat = sign * r * factor
-            let dx = cos(a), dy = sin(a)
-            let nx = -dy, ny = dx
-            let curve = CGMutablePath()
-            curve.move(to: CGPoint(x: -dx * r * 1.25, y: -dy * r * 1.25))
-            curve.addQuadCurve(
-                to: CGPoint(x: dx * r * 1.25, y: dy * r * 1.25),
-                control: CGPoint(x: nx * bow, y: ny * bow)
+        ctx.setStrokeColor(ARGBColor(argb: 0x88f7b2c6).cgColor)
+        ctx.setLineWidth(0.9)
+        for k in 0..<7 {
+            let a = CGFloat(k) * 0.897 + CGFloat(angle) * 0.35 + 0.4
+            let r0 = r * 0.97, r1 = r * (1.12 + 0.06 * CGFloat(k % 3))
+            ctx.beginPath()
+            ctx.move(to: CGPoint(x: center.x + cos(a) * r0, y: center.y + sin(a) * r0))
+            ctx.addQuadCurve(
+                to: CGPoint(x: center.x + cos(a + 0.06) * r1, y: center.y + sin(a + 0.06) * r1),
+                control: CGPoint(x: center.x + cos(a + 0.03) * (r1 + 1.4), y: center.y + sin(a + 0.03) * (r1 + 1.4))
             )
-            ctx.addPath(curve)
-            ctx.setStrokeColor(ARGBColor(argb: 0xff8b3b53).cgColor)
-            ctx.setLineWidth(2.4)
-            ctx.strokePath()
-
-            ctx.addPath(curve)
-            ctx.setStrokeColor(ARGBColor(argb: 0xffffc4d4).cgColor)
-            ctx.setLineWidth(1.3)
             ctx.strokePath()
         }
-        ctx.restoreGState()
-
-        // Crisp outline + small glossy highlight.
-        ctx.addEllipse(in: CGRect(x: -r, y: -r, width: r * 2, height: r * 2))
-        ctx.setStrokeColor(outline.cgColor)
-        ctx.setLineWidth(2.1)
-        ctx.strokePath()
-
-        ctx.beginPath()
-        ctx.addArc(center: CGPoint(x: -r * 0.18, y: -r * 0.18), radius: r * 0.62, startAngle: .pi * 1.08, endAngle: .pi * 1.32, clockwise: false)
-        ctx.setStrokeColor(ARGBColor(argb: 0x99ffffff).cgColor)
-        ctx.setLineWidth(1.5)
-        ctx.strokePath()
-
         ctx.restoreGState()
     }
 }
@@ -396,7 +560,7 @@ final class YarnStringOverlay {
             physics.step(dt: dt, pointer: anchorPoint, time: time)
         }
 
-        let pad: CGFloat = 22
+        let pad: CGFloat = max(24, physics.effectiveBallRadius + 10)
         let box = physics.boundingBox(padding: pad)
         var ox = floor(box.minX)
         var oy = floor(box.minY)
@@ -443,10 +607,13 @@ final class YarnPlayController {
         var press: Int
         var triggerPounce: Bool
         var toy: Int
+        var engaged: Bool
     }
 
-    private(set) var pounceCooldown: Double = 1.4
-    private(set) var nextBatIn: Double = 0.5
+    private(set) var engaged = false
+    private(set) var phaseTimer: Double = 3.0 // quiet settle time after launch before first random play bout
+    private(set) var pounceCooldown: Double = 0.4
+    private(set) var nextBatIn: Double = 0.4
     private var nextPaw = 1
     private var seed: UInt64 = 0x2545f4914f6cdd1d
 
@@ -456,12 +623,31 @@ final class YarnPlayController {
     }
 
     func reset() {
-        pounceCooldown = 1.0
-        nextBatIn = 0.45
+        engaged = false
+        phaseTimer = 2.5 + rand() * 2.5
+        pounceCooldown = 0.2
+        nextBatIn = 0.35
     }
 
+    /// Advances the intermittent play state machine: random play bouts (2.8-5.8s) separated
+    /// by random rest intervals (6-15s) during which the kitten ignores the yarn ball.
     func step(dt rawDt: Double, catGround: CGPoint, ball: CGPoint, catState: String) -> Decision {
         let dt = rawDt.isFinite ? max(0.001, min(rawDt, 0.1)) : 0.016
+        phaseTimer -= dt
+        if engaged && phaseTimer <= 0 {
+            engaged = false
+            phaseTimer = 6.0 + rand() * 9.0 // random 6-15s rest interval
+        } else if !engaged && phaseTimer <= 0 {
+            engaged = true
+            phaseTimer = 2.8 + rand() * 3.0 // random 2.8-5.8s play bout
+            pounceCooldown = 0.0
+            nextBatIn = 0.12
+        }
+
+        if !engaged {
+            return Decision(target: ball, press: 0, triggerPounce: false, toy: CursorToys.yarn, engaged: false)
+        }
+
         pounceCooldown = max(0, pounceCooldown - dt)
         nextBatIn = max(0, nextBatIn - dt)
 
@@ -471,24 +657,22 @@ final class YarnPlayController {
         let ux = dist > 1e-3 ? dx / dist : 0.0
         let uy = dist > 1e-3 ? dy / dist : -1.0
 
-        // Stand slightly short of the ball so the kitten positions beside/below it to bat rather than on top of it.
         let standOff = min(34.0, dist * 0.32)
         let target = CGPoint(x: ball.x - CGFloat(ux * standOff), y: ball.y - CGFloat(uy * standOff))
 
         var press = 0
         var doPounce = false
         let busyPounce = catState == "pounce"
-
         if !busyPounce {
             if dist >= 96 && dist <= 300 && pounceCooldown <= 0 {
                 doPounce = true
-                pounceCooldown = 2.5 + rand() * 1.5
+                pounceCooldown = 2.2 + rand() * 1.4
             } else if dist < 125 && nextBatIn <= 0 {
                 press = nextPaw
                 nextPaw = (nextPaw == 1) ? 2 : 1
                 nextBatIn = 0.58 + rand() * 0.48
             }
         }
-        return Decision(target: target, press: press, triggerPounce: doPounce, toy: CursorToys.yarn)
+        return Decision(target: target, press: press, triggerPounce: doPounce, toy: CursorToys.yarn, engaged: true)
     }
 }

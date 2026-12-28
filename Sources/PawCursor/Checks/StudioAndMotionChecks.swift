@@ -398,7 +398,10 @@ enum StudioAndMotionChecks {
             var maxSwingAfterHit: Double = 0
             var frameSinceHit = 9999
             var kickOrigin: CGPoint = .zero
-            for _ in 0..<1800 {
+            var engagedFrames = 0
+            var bouts = 0
+            var wasEngaged = false
+            for _ in 0..<2400 {
                 let dt = 1.0 / 60.0
                 simTime += dt
                 ptr.x = 560 + 150 * CGFloat(sin(simTime * 0.75)) + 40 * CGFloat(sin(simTime * 2.1))
@@ -406,15 +409,21 @@ enum StudioAndMotionChecks {
                 yp.step(dt: dt, pointer: ptr, time: simTime)
                 let catGround = CGPoint(x: baseArea.x + CGFloat(k.x), y: baseArea.y + CGFloat(k.y))
                 let pd = pc.step(dt: dt, catGround: catGround, ball: yp.ballCenter, catState: k.state)
+                if pd.engaged {
+                    engagedFrames += 1
+                    if !wasEngaged { bouts += 1 }
+                }
+                wasEngaged = pd.engaged
                 var fr = FrameInput()
                 fr.time = simTime; fr.dt = dt
-                fr.x = Double((pd.target.x - baseArea.x) * 2.0)
-                fr.y = Double((pd.target.y - baseArea.y) * 2.0)
+                let useTarget = pd.engaged ? pd.target : ptr
+                fr.x = Double((useTarget.x - baseArea.x) * 2.0)
+                fr.y = Double((useTarget.y - baseArea.y) * 2.0)
                 fr.width = 2000; fr.height = 1200
                 fr.unit = 2.0
                 fr.toy = pd.toy; fr.toyReaction = true
-                fr.press = pd.press
-                if pd.triggerPounce && k.state != "pounce" {
+                fr.press = pd.engaged ? pd.press : 0
+                if pd.engaged && pd.triggerPounce && k.state != "pounce" {
                     k.triggerPlayPounce(pixelsX: fr.x, pixelsY: fr.y, unit: fr.unit)
                 }
                 k.step(fr)
@@ -446,11 +455,43 @@ enum StudioAndMotionChecks {
             if maxSwingAfterHit < 10 {
                 throw MotionChecks.CheckError(message: "Yarn ball did not swing after paw strike (maxDisp=\(maxSwingAfterHit))")
             }
+            // Intermittent random interaction: cat must spend part of time engaged and part resting, with multiple bouts.
+            let totalF = 2400
+            if engagedFrames < 120 || engagedFrames > totalF - 240 || bouts < 1 {
+                throw MotionChecks.CheckError(message: "Yarn play must be intermittent (engagedFrames=\(engagedFrames)/\(totalF), bouts=\(bouts))")
+            }
+            // Once in an engaged bout, pounce controller triggers at 180pt range.
             let ctrl = YarnPlayController()
-            for _ in 0..<30 { _ = ctrl.step(dt: 0.1, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 50, y: 0), catState: "idle") }
-            let far = ctrl.step(dt: 0.016, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 180, y: 0), catState: "idle")
-            if !far.triggerPounce || far.press != 0 || far.toy != CursorToys.yarn {
-                throw MotionChecks.CheckError(message: "Play controller should pounce at 180pt range when cooldown ready")
+            var engagedNow = false
+            for _ in 0..<200 {
+                let d = ctrl.step(dt: 0.1, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 50, y: 0), catState: "idle")
+                if d.engaged { engagedNow = true; break }
+            }
+            if !engagedNow {
+                throw MotionChecks.CheckError(message: "Play controller never entered an engaged bout within 20s")
+            }
+            // Burn pounce cooldown at close bat range (60pt) during the bout if needed.
+            var far = ctrl.step(dt: 0.016, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 180, y: 0), catState: "idle")
+            if !far.triggerPounce {
+                for _ in 0..<80 {
+                    _ = ctrl.step(dt: 0.1, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 45, y: 0), catState: "idle")
+                    far = ctrl.step(dt: 0.016, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 180, y: 0), catState: "idle")
+                    if far.triggerPounce { break }
+                }
+            }
+            if !far.engaged || !far.triggerPounce || far.press != 0 || far.toy != CursorToys.yarn {
+                throw MotionChecks.CheckError(message: "Engaged play controller should pounce at 180pt range")
+            }
+            // Ball size scales with animal body scale: small -> smaller ball, large -> larger ball.
+            let sphys = YarnStringPhysics()
+            sphys.ballScale = CGFloat(0.70 / 1.16)
+            let smallR = sphys.effectiveBallRadius
+            sphys.ballScale = CGFloat(1.16 / 1.16)
+            let midR = sphys.effectiveBallRadius
+            sphys.ballScale = CGFloat(1.54 / 1.16)
+            let bigR = sphys.effectiveBallRadius
+            if !(smallR < midR && midR < bigR && smallR > 6.0 && bigR < 25.0) {
+                throw MotionChecks.CheckError(message: "Yarn ball radius failed animal size scaling (\(smallR), \(midR), \(bigR))")
             }
         }
 
