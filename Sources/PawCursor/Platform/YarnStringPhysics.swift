@@ -9,18 +9,21 @@ final class YarnStringPhysics {
     // 2/3 of the original 8.2pt segment -> string is 1/3 shorter (~92.9pt rest length).
     static let segmentLength: CGFloat = 8.2 * 2.0 / 3.0
     static let ballRadius: CGFloat = 13.5
-    // Strong enough gravity that the yarn ball hangs down naturally and swings like a pendulum.
-    static let gravity: CGFloat = 2400.0
+    // Overall playback pace for the rope and ball (0.62x makes every swing/roll/twist calmer and slower).
+    static let timeScale: Double = 0.62
+    // Gravity in simulation space; combined with timeScale the real-time pendulum period is ~2.2s.
+    static let gravity: CGFloat = 1750.0
 
     private(set) var points: [CGPoint]
     private var previous: [CGPoint]
     private var inverseMass: [CGFloat]
     private var lastAnchor: CGPoint = .zero
     private var initialized = false
+    private var lastSimSubstepH: CGFloat = 0.001
     private(set) var ballAngle: CGFloat = 0.2
     private(set) var twistPhase: CGFloat = 0
     private(set) var lastMotion: Double = 0
-    var isSwinging: Bool { lastMotion > 0.22 }
+    var isSwinging: Bool { lastMotion > 0.13 }
 
     init() {
         let n = Self.nodeCount
@@ -68,7 +71,7 @@ final class YarnStringPhysics {
             return
         }
         let safeDt = rawDt.isFinite ? max(0.0002, rawDt) : 0.0002
-        let dt = min(safeDt, 0.05)
+        let dt = min(safeDt, 0.05) * Self.timeScale
 
         let subSteps = 6
         let h = CGFloat(dt / Double(subSteps))
@@ -86,7 +89,7 @@ final class YarnStringPhysics {
             // 1. Verlet integration with light air resistance (pendulum decays naturally over seconds,
             // rather than losing almost all velocity in a fraction of a second).
             for i in 1..<Self.nodeCount {
-                let damping: CGFloat = i == last ? 0.9985 : 0.9988
+                let damping: CGFloat = i == last ? 0.9988 : 0.9990
                 let px = points[i].x
                 let py = points[i].y
                 var vx = (points[i].x - previous[i].x) * damping
@@ -158,7 +161,22 @@ final class YarnStringPhysics {
         twistPhase = (twistPhase - CGFloat(travel) * 0.32).truncatingRemainder(dividingBy: 2000)
         ballAngle += max(-0.35, min(0.35, moveX * 0.018)) + (newAnchor.x - startAnchor.x) * 0.0009
 
+        lastSimSubstepH = h
         lastAnchor = newAnchor
+    }
+
+    /// Applies a velocity impulse (in simulation pt/s) to the tail of the rope and yarn ball,
+    /// modeling a cat batting or pouncing on the ball. Verlet velocity = points - previous.
+    func applyStrike(velocityX: CGFloat, velocityY: CGFloat) {
+        let last = Self.nodeCount - 1
+        let h = lastSimSubstepH
+        for k in 0...6 {
+            let idx = last - k
+            guard idx >= 1 else { break }
+            let w: CGFloat = k == 0 ? 1.0 : max(0.12, 1.0 - CGFloat(k) * 0.17)
+            previous[idx].x -= velocityX * h * w
+            previous[idx].y -= velocityY * h * w
+        }
     }
 
     func boundingBox(padding: CGFloat) -> CGRect {
@@ -412,5 +430,64 @@ final class YarnStringOverlay {
         if !panel.isVisible {
             panel.orderFrontRegardless()
         }
+    }
+}
+
+
+/// Pure decision logic for cat-and-yarn-ball play: chase in, pounce at leap range,
+/// and bat with alternating left/right paws once within paw reach.
+final class YarnPlayController {
+    struct Decision {
+        var target: CGPoint
+        var press: Int
+        var triggerPounce: Bool
+        var toy: Int
+    }
+
+    private(set) var pounceCooldown: Double = 1.4
+    private(set) var nextBatIn: Double = 0.5
+    private var nextPaw = 1
+    private var seed: UInt64 = 0x2545f4914f6cdd1d
+
+    private func rand() -> Double {
+        seed = seed &* 6364136223846793005 &+ 1442695040888963407
+        return Double((seed >> 11) & ((1 << 53) - 1)) / Double(1 << 53)
+    }
+
+    func reset() {
+        pounceCooldown = 1.0
+        nextBatIn = 0.45
+    }
+
+    func step(dt rawDt: Double, catGround: CGPoint, ball: CGPoint, catState: String) -> Decision {
+        let dt = rawDt.isFinite ? max(0.001, min(rawDt, 0.1)) : 0.016
+        pounceCooldown = max(0, pounceCooldown - dt)
+        nextBatIn = max(0, nextBatIn - dt)
+
+        let dx = Double(ball.x - catGround.x)
+        let dy = Double(ball.y - catGround.y)
+        let dist = hypot(dx, dy)
+        let ux = dist > 1e-3 ? dx / dist : 0.0
+        let uy = dist > 1e-3 ? dy / dist : -1.0
+
+        // Stand slightly short of the ball so the kitten positions beside/below it to bat rather than on top of it.
+        let standOff = min(34.0, dist * 0.32)
+        let target = CGPoint(x: ball.x - CGFloat(ux * standOff), y: ball.y - CGFloat(uy * standOff))
+
+        var press = 0
+        var doPounce = false
+        let busyPounce = catState == "pounce"
+
+        if !busyPounce {
+            if dist >= 96 && dist <= 300 && pounceCooldown <= 0 {
+                doPounce = true
+                pounceCooldown = 2.5 + rand() * 1.5
+            } else if dist < 125 && nextBatIn <= 0 {
+                press = nextPaw
+                nextPaw = (nextPaw == 1) ? 2 : 1
+                nextBatIn = 0.58 + rand() * 0.48
+            }
+        }
+        return Decision(target: target, press: press, triggerPounce: doPounce, toy: CursorToys.yarn)
     }
 }

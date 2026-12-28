@@ -316,6 +316,16 @@ final class Kitten {
         }
     }
 
+    /// Starts a real (ballistic, non-preview) pounce toward a target pixel point (yarn-ball play).
+    func triggerPlayPounce(pixelsX: Double, pixelsY: Double, unit: Double) {
+        let u = unit > 0 ? unit : 1
+        let target = Kitten.plane(V(pixelsX, 0, pixelsY), u)
+        startPounce(target, preview: false)
+        manual = ""
+        approachActive = false
+        runApproachTime = 0
+    }
+
     private func demo(_ f: inout FrameInput, _ point: V) {
         let name = f.demo
         if name.isEmpty { return }

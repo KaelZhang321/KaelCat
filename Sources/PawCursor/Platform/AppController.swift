@@ -57,6 +57,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var laserOverlay: LaserOverlay?
     private var yarnStringOverlay: YarnStringOverlay?
     private let yarnStringPhysics = YarnStringPhysics()
+    private let yarnPlay = YarnPlayController()
+    private var yarnPounceKickArmed = true
+    private var yarnStrikeSeed: UInt64 = 0x51ed270b8a7d9c3b
     private var statusItem: NSStatusItem?
     private var statusMenu = NSMenu()
 
@@ -1013,7 +1016,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return CGPoint(x: ox, y: oy)
     }
 
-    private func renderCat(_ input: FrameSample) -> RenderPose {
+    private func renderCat(_ input: FrameSample, playDecision: YarnPlayController.Decision? = nil) -> RenderPose {
         let unit = Float(scale * Double(dpi))
         var frame = FrameInput()
         frame.time = input.time
@@ -1026,7 +1029,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         frame.press = input.press
         frame.scroll = input.scroll
         frame.volume = input.volume
-        frame.toy = input.toy
+        frame.toy = playDecision?.toy ?? input.toy
+        frame.toyReaction = playDecision != nil ? true : input.toyReaction
         frame.grab = input.grab
         frame.busy = input.busy
         frame.reset = input.reset
@@ -1035,6 +1039,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         frame.demo = input.demo
         frame.resident = coat
 
+        if let pd = playDecision, pd.triggerPounce, kitten.state != "pounce", input.press == 0 {
+            kitten.triggerPlayPounce(pixelsX: frame.x, pixelsY: frame.y, unit: frame.unit)
+        }
+        if let pd = playDecision, input.press == 0 {
+            frame.press = pd.press
+        }
         kitten.step(frame)
 
         let originPx = paintCat(x: kitten.x, y: kitten.y, unit: unit, coatId: coat, posture: kitten.pose, time: input.time)
@@ -1148,21 +1158,33 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         // While the user is typing, the kitten plays above the cursor (typingAdjusted).
-        // Otherwise, when yarn string mode is enabled, the kitten chases the yarn ball instead of the pointer.
+        // Otherwise, when yarn string mode is enabled, the kitten chases, pounces on and bats the yarn ball.
+        let typingNow = isTypingMode(now: liveInput.time)
+        let playActive = yarnStringActive && !typingNow
         var catSample = typingAdjusted(liveInput, dt: liveInput.dt)
-        catSample.pointer = AppController.catChasePointer(
-            realPointer: catSample.pointer,
-            yarnActive: yarnStringActive,
-            yarnBall: yarnStringPhysics.ballCenter,
-            typingActive: isTypingMode(now: liveInput.time)
-        )
-        if yarnStringActive && !isTypingMode(now: liveInput.time) {
+        var playDecision: YarnPlayController.Decision? = nil
+        if playActive {
+            let catGround = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi)
+            let pd = yarnPlay.step(dt: liveInput.dt, catGround: catGround, ball: yarnStringPhysics.ballCenter, catState: kitten.state)
+            playDecision = pd
+            catSample.pointer = AppController.catChasePointer(
+                realPointer: catSample.pointer,
+                yarnActive: true,
+                yarnBall: pd.target,
+                typingActive: false
+            )
             catSample.grab = false
         }
-        let pose = renderCat(catSample)
+        let pose = renderCat(catSample, playDecision: playDecision)
         if paused || !ready {
             yarnStringOverlay?.hideOverlay()
             return
+        }
+
+        // Physical two-way interaction: paw strikes and pounce landings kick the yarn ball, body contact nudges it.
+        if playActive {
+            let catGroundNow = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi)
+            applyYarnBallContact(catGround: catGroundNow, poseHit: pose.hit, poseState: pose.state)
         }
 
         effects.partnerStep(id: coat, state: pose.state, now: liveInput.time, orange: Cat.usesChirp(coat), hit: pose.hit, voice: pose.voice, motionCue: pose.motionCue)
@@ -1216,6 +1238,39 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let nextMs: Double = (laserActive || yarnMoving) ? 10 : (pose.state == "sleep" ? 48 : (calm ? 22 : 10))
         scheduleTimer(intervalMs: nextMs)
         count += 1
+    }
+
+    private func yarnRand() -> Double {
+        yarnStrikeSeed = yarnStrikeSeed &* 6364136223846793005 &+ 1442695040888963407
+        return Double((yarnStrikeSeed >> 11) & ((1 << 53) - 1)) / Double(1 << 53)
+    }
+
+    private func applyYarnBallContact(catGround: CGPoint, poseHit: Int, poseState: String) {
+        let ball = yarnStringPhysics.ballCenter
+        let dx = Double(ball.x - catGround.x)
+        let dy = Double(ball.y - catGround.y)
+        let dist = hypot(dx, dy)
+        let dirX = dist > 1 ? CGFloat(dx / dist) : (yarnRand() < 0.5 ? -1 : 1)
+
+        if poseState != "pounce" {
+            yarnPounceKickArmed = true
+        }
+        // Paw strike frame: bat the ball sideways and upward away from the paw.
+        if poseHit != 0 && dist < 165 {
+            let power = 0.85 + yarnRand() * 0.4
+            yarnStringPhysics.applyStrike(velocityX: dirX * CGFloat(540 * power), velocityY: CGFloat(-410 * power))
+            return
+        }
+        // Pounce landing right onto the ball: knock it away with body weight.
+        if poseState == "pounce" && yarnPounceKickArmed && dist < 92 {
+            yarnPounceKickArmed = false
+            yarnStringPhysics.applyStrike(velocityX: dirX * CGFloat(820), velocityY: CGFloat(-560))
+            return
+        }
+        // Gentle body bump when cat walks right into the ball.
+        if dist < 48 && dist > 0.01 {
+            yarnStringPhysics.applyStrike(velocityX: dirX * 150, velocityY: -40)
+        }
     }
 
     private func renderCompanions(input: FrameSample) {

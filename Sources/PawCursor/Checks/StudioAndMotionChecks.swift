@@ -378,6 +378,78 @@ enum StudioAndMotionChecks {
             }
         }
 
+        // End-to-end yarn play: kitten must pounce at least once, land paw hits on the ball,
+        // and strikes must visibly knock the yarn ball swinging.
+        do {
+            let k = Kitten()
+            let yp = YarnStringPhysics()
+            let pc = YarnPlayController()
+            let baseArea = CGPoint(x: 400, y: 300)
+            var ptr = CGPoint(x: 560, y: 260)
+            yp.reset(pointer: ptr)
+            var simTime = 0.0
+            var pouncesSeen = 0
+            var pawHits = 0
+            var prevState = ""
+            var maxSwingAfterHit: Double = 0
+            var frameSinceHit = 9999
+            var kickOrigin: CGPoint = .zero
+            for _ in 0..<1800 {
+                let dt = 1.0 / 60.0
+                simTime += dt
+                ptr.x = 560 + 150 * CGFloat(sin(simTime * 0.75)) + 40 * CGFloat(sin(simTime * 2.1))
+                ptr.y = 230 + 40 * CGFloat(sin(simTime * 1.2))
+                yp.step(dt: dt, pointer: ptr, time: simTime)
+                let catGround = CGPoint(x: baseArea.x + CGFloat(k.x), y: baseArea.y + CGFloat(k.y))
+                let pd = pc.step(dt: dt, catGround: catGround, ball: yp.ballCenter, catState: k.state)
+                var fr = FrameInput()
+                fr.time = simTime; fr.dt = dt
+                fr.x = Double((pd.target.x - baseArea.x) * 2.0)
+                fr.y = Double((pd.target.y - baseArea.y) * 2.0)
+                fr.width = 2000; fr.height = 1200
+                fr.unit = 2.0
+                fr.toy = pd.toy; fr.toyReaction = true
+                fr.press = pd.press
+                if pd.triggerPounce && k.state != "pounce" {
+                    k.triggerPlayPounce(pixelsX: fr.x, pixelsY: fr.y, unit: fr.unit)
+                }
+                k.step(fr)
+                if k.state == "pounce" && prevState != "pounce" { pouncesSeen += 1 }
+                prevState = k.state
+                if k.hit != 0 {
+                    pawHits += 1
+                    frameSinceHit = 0
+                    kickOrigin = yp.ballCenter
+                    let cg = CGPoint(x: baseArea.x + CGFloat(k.x), y: baseArea.y + CGFloat(k.y))
+                    let dxB = Double(yp.ballCenter.x - cg.x)
+                    let dirX = abs(dxB) > 1 ? CGFloat(dxB / abs(dxB)) : CGFloat(1)
+                    yp.applyStrike(velocityX: dirX * 540, velocityY: -410)
+                } else {
+                    frameSinceHit += 1
+                }
+                if frameSinceHit < 60 {
+                    let disp = hypot(Double(yp.ballCenter.x - kickOrigin.x), Double(yp.ballCenter.y - kickOrigin.y))
+                    if disp > maxSwingAfterHit { maxSwingAfterHit = disp }
+                }
+                try assertFiniteAndBounded(yp, anchorPtr: ptr, label: "play e2e")
+            }
+            if pouncesSeen < 1 {
+                throw MotionChecks.CheckError(message: "Kitten never pounced at yarn ball in e2e play test")
+            }
+            if pawHits < 2 {
+                throw MotionChecks.CheckError(message: "Kitten never batted yarn ball with paw in e2e play test (hits=\(pawHits))")
+            }
+            if maxSwingAfterHit < 10 {
+                throw MotionChecks.CheckError(message: "Yarn ball did not swing after paw strike (maxDisp=\(maxSwingAfterHit))")
+            }
+            let ctrl = YarnPlayController()
+            for _ in 0..<30 { _ = ctrl.step(dt: 0.1, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 50, y: 0), catState: "idle") }
+            let far = ctrl.step(dt: 0.016, catGround: CGPoint(x: 0, y: 0), ball: CGPoint(x: 180, y: 0), catState: "idle")
+            if !far.triggerPounce || far.press != 0 || far.toy != CursorToys.yarn {
+                throw MotionChecks.CheckError(message: "Play controller should pounce at 180pt range when cooldown ready")
+            }
+        }
+
         // Cat chases yarn ball when enabled (and not typing), real cursor otherwise.
         let realP = CGPoint(x: 500, y: 400), ballP = CGPoint(x: 470, y: 495)
         if AppController.catChasePointer(realPointer: realP, yarnActive: true, yarnBall: ballP, typingActive: false) != ballP {

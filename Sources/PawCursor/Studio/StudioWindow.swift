@@ -156,6 +156,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var stageReset: Bool = true
     var currentActionLabel: String = ""
     var stageYarn = YarnStringPhysics()
+    var previewPlay = YarnPlayController()
 
     // Native AppKit window/view & stage timer
     private var _window: StudioPanelWindow?
@@ -516,7 +517,13 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         stageYarn.step(dt: dt, pointer: yarnAnchor, time: now)
         if family == 0 {
             let u = Double(kittenZoom)
-            let chasePoint = current.yarnString ? stageYarn.ballCenter : stagePointer
+            let ballStage = CGPoint(x: min(277, max(83, stageYarn.ballCenter.x)), y: min(225, max(165, stageYarn.ballCenter.y)))
+            let stagePlayActive = current.yarnString && inside
+            var playDec: YarnPlayController.Decision? = nil
+            if stagePlayActive {
+                playDec = previewPlay.step(dt: dt, catGround: CGPoint(x: previewKitten.x, y: previewKitten.y), ball: ballStage, catState: previewKitten.state)
+            }
+            let chasePoint = playDec?.target ?? (current.yarnString ? stageYarn.ballCenter : stagePointer)
             let f = FrameInput(
                 time: now,
                 dt: dt,
@@ -525,15 +532,30 @@ final class StudioWindow: NSObject, NSWindowDelegate {
                 width: Double(stage.width),
                 height: Double(stage.height),
                 unit: u,
-                toy: current.cursorToy,
+                toy: playDec?.toy ?? current.cursorToy,
                 reset: stageReset,
-                toyReaction: current.toyReaction,
+                toyReaction: playDec != nil ? true : current.toyReaction,
                 demo: queuedPreviewDemo
             )
             queuedPreviewDemo = ""
             var vf = f
             vf.resident = selection.id
+            if let pd = playDec, pd.triggerPounce, previewKitten.state != "pounce", queuedPreviewDemo.isEmpty {
+                previewKitten.triggerPlayPounce(pixelsX: vf.x, pixelsY: vf.y, unit: vf.unit)
+            }
+            if let pd = playDec {
+                vf.press = pd.press
+            }
             previewKitten.step(vf)
+            if stagePlayActive {
+                let ballNow = stageYarn.ballCenter
+                let dxB = Double(ballNow.x - CGFloat(previewKitten.x)), dyB = Double(ballNow.y - CGFloat(previewKitten.y))
+                let distB = hypot(dxB, dyB)
+                if previewKitten.hit != 0 && distB < 165 {
+                    let dirX = distB > 1 ? CGFloat(dxB / distB) : CGFloat(1)
+                    stageYarn.applyStrike(velocityX: dirX * 520, velocityY: -390)
+                }
+            }
             onPreviewSound?(previewKitten, selection.id)
         } else {
             let point = Pocket.Vec(Double(stagePointer.x), Double(stagePointer.y))
