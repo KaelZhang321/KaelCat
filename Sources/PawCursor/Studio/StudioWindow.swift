@@ -55,6 +55,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onEditQuipsRequested: (() -> Void)?
     var onVolumePicked: ((Int) -> Void)?
     var onYarnToggled: (() -> Void)?
+    var onLooksChanged: (() -> Void)?
     var onCaptureHideToggled: (() -> Void)?
     var onLangPicked: ((Int) -> Void)?
     var onPauseToggled: (() -> Void)?
@@ -104,6 +105,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var page: Int = 0
     var pressedId: Int = -1
     var places: Bool = false
+    var editingLook: Bool = false
+    var lookTab: Int = 0
+    var colorPart: Int = 0
     var inside: Bool = false
     var pressedTag: String = ""
     var now: Double = 0
@@ -431,6 +435,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     func selectFamily(_ id: Int) {
         if id != 0 && !current.artReady { return }
         family = id
+        editingLook = false
+        lookTab = 0
+        colorPart = 0
         if id == 0 {
             page = AnimalBook.galleryIds.firstIndex(of: selection.id).map { $0 / 15 } ?? 0
         } else {
@@ -563,6 +570,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     func chooseId(_ id: Int) {
         if family == 3 { return }
         drafts[family].id = id
+        editingLook = false
+        colorPart = 0
         if family == 0 {
             page = AnimalBook.galleryIds.firstIndex(of: id).map { $0 / 15 } ?? 0
         } else if family == 1 {
@@ -781,6 +790,18 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         return false
     }
 
+    func changedLook() {
+        previewCat = nil
+        onLooksChanged?()
+        invalidate()
+    }
+
+    func resetLook() {
+        guard selection.id < Outfits.saved.count else { return }
+        Outfits.saved[selection.id] = PetLook.original(selection.id)
+        changedLook()
+    }
+
     func dispatch(_ tag: String, _ idx: Int) {
         switch tag {
         case "stage", "none":
@@ -821,6 +842,54 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             }
         case "role":
             chooseId(idx)
+        case "lookEdit":
+            editingLook = true
+            lookTab = 0
+            colorPart = 0
+            previewCat = nil
+            invalidate()
+        case "lookBack":
+            editingLook = false
+            previewCat = nil
+            invalidate()
+        case "lookTab":
+            lookTab = idx
+            if lookTab == 2 { resetLook() }
+            invalidate()
+        case "lookPrint":
+            if let p = PrintType(rawValue: idx), selection.id < Outfits.saved.count,
+               AnimalBook.patterns(selection.id).contains(p) {
+                Outfits.saved[selection.id].printType = p
+                changedLook()
+            }
+        case "lookPart":
+            colorPart = idx
+            invalidate()
+        case "lookPaint":
+            if selection.id < Outfits.saved.count, idx >= 0, idx < Self.swatches.count {
+                Outfits.saved[selection.id][colorPart] = 0xff000000 | Self.swatches[idx]
+                changedLook()
+            }
+        case "lookDefault":
+            if selection.id < Outfits.saved.count, colorPart < 6 || colorPart == 8 {
+                Outfits.saved[selection.id][colorPart] = 0
+                changedLook()
+            }
+        case "lookHat":
+            if selection.id < Outfits.saved.count, let h = HatType(rawValue: idx) {
+                Outfits.saved[selection.id].hat = h
+                changedLook()
+            }
+        case "lookNeck":
+            if selection.id < Outfits.saved.count, let c = CollarType(rawValue: idx) {
+                Outfits.saved[selection.id].collar = c
+                changedLook()
+            }
+        case "lookLong":
+            if selection.id < Outfits.saved.count {
+                Outfits.saved[selection.id].long = idx == 1
+                changedLook()
+            }
         case "random":
             let ids = AnimalBook.galleryIds
             let total = ids.count

@@ -35,22 +35,33 @@ extension StudioWindow {
             addZone(team, "role", 40)
             grid(g, columns: 5, total: 15, first: 0, top: 259, height: 96, gap: 8)
         } else {
-            write(g, family == 0 ? loc.coatSection : words.title, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
-            if family == 0 {
+            let editing = family == 0 && editingLook
+            if editing {
+                btn(g, Self.r(Self.rx, 181, 86, 30), "‹   " + t("返回", "Back"), "lookBack", 0, on: false, size: 12.5)
+                write(g, t("装扮", "Style") + "  ·  " + words.name(selection), Self.r(Self.rx + 96, 181, 441, 32), 14, ink, bold: true, left: true)
+            } else {
+                write(g, family == 0 ? loc.coatSection : words.title, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
+            }
+            if family == 0 && !editing {
                 let pages = max(1, (AnimalBook.galleryIds.count + 14) / 15)
                 if pages > 1 {
                     btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: page <= 0, size: 17)
-                    write(g, "\(min(page, pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 58, 27), 12.5, muted, bold: true)
-                    btn(g, Self.r(Self.rx + 338, 182, 30, 28), "›", "pageNext", 0, on: page >= pages - 1, size: 17)
+                    write(g, "\(min(page, pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 56, 27), 12.5, muted, bold: true)
+                    btn(g, Self.r(Self.rx + 336, 182, 30, 28), "›", "pageNext", 0, on: page >= pages - 1, size: 17)
                 }
-                btn(g, Self.r(Self.rx + 405, 182, 144, 28), loc.randomCoat, "random", 0, on: false, size: 12)
-            } else {
+                btn(g, Self.r(Self.rx + 370, 182, 88, 28), loc.randomCoat, "random", 0, on: false, size: 12)
+                btn(g, Self.r(Self.rx + 464, 182, 85, 28), t("装扮 ›", "Style ›"), "lookEdit", 0, on: false, size: 12)
+            } else if family != 0 {
                 btn(g, Self.r(Self.rx + 421, 181, 32, 29), "‹", "page", 0, on: page == 0, size: 17)
                 write(g, "\(page + 1)  /  2", Self.r(Self.rx + 454, 182, 60, 27), 12.5, muted, bold: true)
                 btn(g, Self.r(Self.rx + 517, 181, 32, 29), "›", "page", 1, on: page == 1, size: 17)
             }
             if family == 0 {
-                grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 222, height: 108, gap: 9)
+                if editingLook {
+                    lookEditor(g, selection.id)
+                } else {
+                    grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 222, height: 108, gap: 9)
+                }
             } else {
                 grid(g, columns: 4, total: (family == 1 && page == 1) ? 11 : 12, first: page * 12, top: 222, height: 108, gap: 9)
             }
@@ -300,4 +311,128 @@ extension StudioWindow {
         write(g, loc.quit, exit, 13, warning, bold: true)
         addZone(exit, "quit", 0)
     }
+
+    // MARK: - Look editor (2.3 parity: markings, colours, headwear & neckwear)
+
+
+    static let swatches: [UInt32] = [
+        0xfffcf4, 0xefdabc, 0xd79d69, 0xb96738, 0x794c3a, 0x453034, 0xa6a6ae, 0x576272, 0x292436,
+        0xffc663, 0xcb453c, 0xf6909e, 0x9b75c2, 0x506eb8, 0x77bfd6, 0x238778, 0x87a65b, 0xa6dbbf
+    ]
+
+    func t(_ zh: String, _ en: String) -> String {
+        return current.lang <= 1 ? zh : en
+    }
+
+    func printLabel(_ p: PrintType) -> String {
+        switch p {
+        case .natural: return t("原色", "Natural")
+        case .blaze: return t("流星", "Blaze")
+        case .tips: return t("尾尖", "Tips")
+        case .saddle: return t("鞍斑", "Saddle")
+        case .splash: return t("泼墨", "Splash")
+        case .socks: return t("白袜", "Socks")
+        case .freckles: return t("雀斑", "Freckles")
+        case .domino: return t("面具", "Domino")
+        case .cap: return t("小帽", "Cap")
+        case .cheeks: return t("腮红", "Cheeks")
+        case .bib: return t("围兜", "Bib")
+        case .ring: return t("环纹", "Ring")
+        case .belt: return t("腰带", "Belt")
+        case .dapple: return t("花斑", "Dapple")
+        case .brows: return t("眉纹", "Brows")
+        case .wingmark: return t("翼纹", "Wing mark")
+        }
+    }
+
+    func partLabel(_ i: Int) -> String {
+        switch i {
+        case 0: return t("主色", "Coat")
+        case 1: return t("胸腹", "Chest")
+        case 2: return t("花纹", "Marks")
+        case 3: return t("眼睛", "Eyes")
+        case 4: return t("爪子", "Paws")
+        case 5: return t("尾巴", "Tail")
+        case 6: return t("头饰", "Head")
+        case 7: return t("颈饰", "Neck")
+        default: return t("贴花", "Print")
+        }
+    }
+
+    func lookEditor(_ g: CGContext, _ id: Int) {
+        Outfits.ensureSize()
+        guard id >= 0, id < Outfits.saved.count else { return }
+        let look = Outfits.saved[id]
+        let tabs = [t("花色", "Markings"), t("配件", "Accessories"), t("还原", "Reset")]
+        bar(g, Self.r(Self.rx, 220, Self.rw, 36), tabs, lookTab == 2 ? -1 : lookTab, "lookTab", 13)
+
+        if lookTab == 1 {
+            let hats = [t("不戴", "None"), t("小绿芽", "Sprout"), t("贝雷帽", "Beret"), t("毛线帽", "Beanie"), t("蝴蝶结", "Ribbon")]
+            let necks = [t("不戴", "None"), t("围巾", "Scarf"), t("铃铛", "Bell"), t("领结", "Bow tie"), t("三角巾", "Bandana")]
+            write(g, t("头饰", "Headwear"), Self.r(Self.rx, 266, Self.rw, 26), 13, ink, bold: true, left: true)
+            for i in 0..<5 {
+                btn(g, Self.r(Self.rx + CGFloat(i) * 111.4, 295, 103, 40), hats[i], "lookHat", i, on: look.hat.rawValue == i, size: 12.5)
+            }
+            write(g, t("颈饰", "Neckwear"), Self.r(Self.rx, 343, Self.rw, 26), 13, ink, bold: true, left: true)
+            for i in 0..<5 {
+                btn(g, Self.r(Self.rx + CGFloat(i) * 111.4, 372, 103, 40), necks[i], "lookNeck", i, on: look.collar.rawValue == i, size: 12.5)
+            }
+            for k in 0..<2 {
+                let part = 6 + k
+                let rect = Self.r(Self.rx + CGFloat(k) * 277, 427, 269, 38)
+                let on = colorPart == part
+                Self.fillRound(g, rect, 10, on ? peach : soft, on ? accent : line, on ? 1.5 : 1.0)
+                Self.dot(g, rect.minX + 20, rect.midY, 9, Self.c(Int(look.colour(id, part) & 0xffffff)))
+                write(g, partLabel(part) + t("颜色", " colour"), Self.r(rect.minX + 37, rect.minY, rect.width - 44, rect.height), 12.5, on ? accentInk : ink, bold: on, left: true)
+                addZone(rect, "lookPart", part)
+            }
+            let active = colorPart == 7 ? 7 : 6
+            paintSwatches(g, id: id, look: look, part: active, top: 477, cellH: 36)
+            return
+        }
+
+        // Markings tab: print chips, then paint parts and swatches.
+        let prints = AnimalBook.patterns(id)
+        let chips = max(1, prints.count)
+        let chipW = (Self.rw - CGFloat(chips - 1) * 6) / CGFloat(chips)
+        for (i, p) in prints.enumerated() {
+            let rect = Self.r(Self.rx + CGFloat(i) * (chipW + 6), 266, chipW, 38)
+            btn(g, rect, printLabel(p), "lookPrint", p.rawValue, on: look.printType == p, size: 12)
+        }
+        let parts = [0, 1, 2, 3, 4, 5, 6, 7]
+        let pw = (Self.rw - 7 * 6) / 8
+        for (i, part) in parts.enumerated() {
+            let rect = Self.r(Self.rx + CGFloat(i) * (pw + 6), 314, pw, 46)
+            let on = colorPart == part
+            Self.fillRound(g, rect, 10, on ? peach : soft, on ? accent : line, on ? 1.5 : 1.0)
+            Self.dot(g, rect.midX, rect.minY + 14, 9, Self.c(Int(look.colour(id, part) & 0xffffff)))
+            write(g, partLabel(part), Self.r(rect.minX, rect.minY + 23, rect.width, 21), 11.5, on ? accentInk : muted, bold: on)
+            addZone(rect, "lookPart", part)
+        }
+        let part = colorPart == 7 ? 7 : (colorPart == 6 ? 6 : min(colorPart, 5))
+        btn(g, Self.r(Self.rx, 368, 136, 28), t("恢复原色", "Default colour"), "lookDefault", 0, on: false, size: 12)
+        if id >= 0, let a = AnimalBook.get(id), a.ham != nil {
+            let longOn = look.long
+            btn(g, Self.r(Self.rx + 144, 368, 90, 28), t("短毛", "Short"), "lookLong", 0, on: !longOn, size: 12)
+            btn(g, Self.r(Self.rx + 240, 368, 90, 28), t("长毛", "Long"), "lookLong", 1, on: longOn, size: 12)
+        }
+        paintSwatches(g, id: id, look: look, part: part, top: 404, cellH: 42)
+    }
+
+    func paintSwatches(_ g: CGContext, id: Int, look: PetLook, part: Int, top: CGFloat, cellH: CGFloat) {
+        let currentCol = look.colour(id, part) & 0xffffff
+        let gap: CGFloat = 6
+        let w = (Self.rw - 8 * gap) / 9
+        for (i, rgb) in Self.swatches.enumerated() {
+            let col = i % 9, row = i / 9
+            let rect = Self.r(Self.rx + CGFloat(col) * (w + gap), top + CGFloat(row) * (cellH + 6), w, cellH)
+            let on = currentCol == (rgb & 0xffffff)
+            Self.fillRound(g, rect, 9, Self.c(Int(rgb)), on ? accent : (isHover("lookPaint", i) ? ink : line), on ? 2 : 1)
+            if on { check(g, rect.maxX - 9, rect.minY + 9) }
+            addZone(rect, "lookPaint", i)
+        }
+        let hex = String(format: "#%06X", currentCol)
+        write(g, partLabel(part) + "  " + hex, Self.r(Self.rx, top + CGFloat(2 * (cellH + 6)) + 4, Self.rw, 26), 12, muted, bold: true)
+    }
+
 }

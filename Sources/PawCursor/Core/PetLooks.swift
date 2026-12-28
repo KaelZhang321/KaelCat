@@ -92,4 +92,52 @@ enum Outfits {
     static func printAllowed(_ id: Int, _ printType: PrintType) -> Bool {
         return AnimalBook.patterns(id).contains(printType)
     }
+
+    // MARK: - Persistence (looks.txt in Application Support/PawCursorFusion)
+
+    static var storeURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("PawCursorFusion", isDirectory: true).appendingPathComponent("looks.txt")
+    }
+
+    private static func pack(_ v: PetLook) -> String {
+        var parts: [String] = ["\(v.printType.rawValue)", v.long ? "1" : "0", "\(v.hat.rawValue)", "\(v.collar.rawValue)"]
+        for i in 0..<9 { parts.append(String(format: "%08x", v[i])) }
+        return parts.joined(separator: " ")
+    }
+
+    private static func unpack(_ line: String) -> PetLook? {
+        let t = line.trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
+        guard t.count >= 13,
+              let pr = Int(t[0]), let hat = Int(t[2]), let col = Int(t[3]) else { return nil }
+        var v = PetLook()
+        v.printType = PrintType(rawValue: pr) ?? .natural
+        v.long = t[1] == "1"
+        v.hat = HatType(rawValue: hat) ?? .none
+        v.collar = CollarType(rawValue: col) ?? .none
+        for i in 0..<9 { v[i] = UInt32(t[4 + i], radix: 16) ?? 0 }
+        return v
+    }
+
+    static func load() {
+        ensureSize()
+        guard let text = try? String(contentsOf: storeURL, encoding: .utf8) else { return }
+        for line in text.split(whereSeparator: { $0.isNewline }) {
+            let t = line.trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
+            guard let first = t.first, let id = Int(first), id >= 0, id < AnimalBook.companionCount else { continue }
+            let rest = t.dropFirst().joined(separator: " ")
+            if let v = unpack("0 " + rest) { saved[id] = v }
+        }
+    }
+
+    static func save() {
+        ensureSize()
+        var out = ""
+        for (id, v) in saved.enumerated() where id < AnimalBook.companionCount {
+            out += "\(id) \(pack(v))\n"
+        }
+        try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? out.write(to: storeURL, atomically: true, encoding: .utf8)
+    }
 }

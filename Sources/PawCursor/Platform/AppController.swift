@@ -515,6 +515,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onLooksChanged = { [weak self] in
+            Outfits.save()
+            self?.refreshAfterLooks()
+        }
         studio.onQuipsToggled = { [weak self] in
             guard let self else { return }
             self.quipsEnabled.toggle()
@@ -653,6 +657,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Persistence
 
+    private func refreshAfterLooks() {
+        // Live appearance is read from Outfits on every frame; the preview
+        // model is cached per coat, so drop it to pick the new colours up.
+        // The live desktop cat re-reads Outfits on every tick; nothing to cache here.
+    }
+
     private func saveOptions() {
         if testMode { return }
         do {
@@ -682,6 +692,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var volume = 35
         lang = AppLocale.detect()
         firstRun = !testMode && !FileManager.default.fileExists(atPath: configFile.path)
+        if !testMode { Outfits.load() }
         if !testMode, let content = try? String(contentsOf: configFile, encoding: .utf8) {
             let lines = content.replacingOccurrences(of: "\r", with: "").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
             if let first = lines.first {
