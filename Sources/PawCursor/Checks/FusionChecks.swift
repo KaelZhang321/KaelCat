@@ -23,9 +23,9 @@ enum FusionChecks {
 
     static func verify() throws {
         let list = gallery()
-        try check(list.count == 53, "gallery size")
+        try check(list.count == Partner.catCount + 23 + 16, "gallery size")
         try check(
-            Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid && !Partner.make(0, Cat.coatCount).isValid,
+            Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid && Partner.make(0, AnimalBook.honey).isValid && Partner.make(0, AnimalBook.mist).isValid && Partner.make(0, AnimalBook.companionCount - 1).isValid && !Partner.make(0, AnimalBook.companionCount).isValid,
             "companion range"
         )
         let db = Roster()

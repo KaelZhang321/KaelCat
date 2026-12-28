@@ -4,7 +4,7 @@ import CoreGraphics
 extension StudioWindow {
     func gallery(_ g: CGContext) {
         let names = words.families
-        let suffix = ["   \(Cat.coatCount)", "   23", "   15 + 1", ""]
+        let suffix = ["   \(AnimalBook.companionCount)", "   23", "   15 + 1", ""]
         for i in 0..<4 {
             let tab = Self.r(Self.rx + CGFloat(i * 139), 138, 132, 33)
             if !current.artReady && i != 0 {
@@ -37,6 +37,12 @@ extension StudioWindow {
         } else {
             write(g, family == 0 ? loc.coatSection : words.title, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
             if family == 0 {
+                let pages = max(1, (AnimalBook.companionCount + 14) / 15)
+                if pages > 1 {
+                    btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: page <= 0, size: 17)
+                    write(g, "\(page + 1) / \(pages)", Self.r(Self.rx + 278, 182, 58, 27), 12.5, muted, bold: true)
+                    btn(g, Self.r(Self.rx + 338, 182, 30, 28), "›", "pageNext", 0, on: page >= pages - 1, size: 17)
+                }
                 btn(g, Self.r(Self.rx + 405, 182, 144, 28), loc.randomCoat, "random", 0, on: false, size: 12)
             } else {
                 btn(g, Self.r(Self.rx + 421, 181, 32, 29), "‹", "page", 0, on: page == 0, size: 17)
@@ -44,7 +50,7 @@ extension StudioWindow {
                 btn(g, Self.r(Self.rx + 517, 181, 32, 29), "›", "page", 1, on: page == 1, size: 17)
             }
             if family == 0 {
-                grid(g, columns: 5, total: Cat.coatCount, first: 0, top: 222, height: 108, gap: 9)
+                grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 222, height: 108, gap: 9)
             } else {
                 grid(g, columns: 4, total: (family == 1 && page == 1) ? 11 : 12, first: page * 12, top: 222, height: 108, gap: 9)
             }
@@ -71,12 +77,14 @@ extension StudioWindow {
     }
 
     func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
-        for i in 0..<total {
+        let start = family == 0 ? page * 15 : 0
+        let shown = family == 0 ? max(0, min(15, total - start)) : total
+        for i in 0..<shown {
             // Give the last row the full width for long, localized names.
-            let across = family == 0 ? min(columns, total - i + i % columns) : columns
+            let across = family == 0 ? min(columns, shown - i + i % columns) : columns
             let width = (Self.rw - CGFloat(across - 1) * gap) / CGFloat(across)
             var card = selection
-            card.id = family == 0 ? i : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
+            card.id = family == 0 ? start + i : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
             let selected = selection.id == card.id
             let hover = isHover("role", card.id)
             let tile = Self.r(

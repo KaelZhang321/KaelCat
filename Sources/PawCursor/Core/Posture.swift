@@ -182,6 +182,7 @@ struct Posture {
     var stretch: Double = 0
     var tiltTip: Double = 0
     var pupil: Double = 0
+    var cradle = V.zero
 
     func foot(_ i: Int) -> V {
         switch i {

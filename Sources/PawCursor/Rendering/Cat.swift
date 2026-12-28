@@ -107,6 +107,23 @@ final class Cat {
     var earBasis = [Axes](repeating: Axes(), count: 2)
     var plumeRadius = [Double](repeating: 0, count: segments + 1)
 
+    // Animal companions (PawCursor 2.3 tools/animals)
+    static let clothPart = 48, trimPart = 49, charmPart = 50, beakPart = 51, tonguePart = 52
+    static let earLeftPart = 53, earRightPart = 54
+    static let hatClothPart = 55, hatTrimPart = 56, hatLightPart = 57, neckDarkPart = 58, hatDarkPart = 59
+    static let nosePinkPart = 60, whiskerPart = 61, buttonFootPart = 62, seedPart = 63, seedLinePart = 64
+    var animal: Creature?
+    var look = PetLook()
+    var bellyPaint: UInt32 = 0, patternPaint: UInt32 = 0, footPaint: UInt32 = 0, tipPaint: UInt32 = 0
+    var hatPaint: UInt32 = 0, neckPaint: UInt32 = 0, overlayPaint: UInt32 = 0
+    var originalSkin = true, tintBlush = false
+    var earScale: Double = 1
+    var isFerret = false
+    var isPercher = false, hookbill = false, treeSparrow = false
+    var perchWing = 0, perchFlight = 0
+    var perchThroat: UInt32 = 0, perchBreast: UInt32 = 0
+    var perchBreastOrigin = V.zero
+
     // Volumetric rasterizer buffers (Surface.cs)
     let w: Int
     let h: Int
@@ -180,6 +197,10 @@ final class Cat {
     }
 
     func solve() {
+        startLook(coat)
+        animal = AnimalBook.get(coat)
+        if isWild { wildSolve(); return }
+        if animal != nil { shapePose() }
         squish = Ease.bound(p.scale, 0.68, 1.32)
         wide = 1.0 / sqrt(squish)
         body = Axes.camera.turn(p.yaw, p.pitch, p.roll)
@@ -207,6 +228,8 @@ final class Cat {
         spine = V.mix(p.hips, p.chest, 0.5) + back * arch
         face = body.turn(p.look.x, p.look.y, p.look.z)
         headSize = 1.066 + 0.012 * p.spark
+        if let h = animal?.ham { headSize *= h.head }
+        if isMustelid { headSize *= animal?.kind == "ferret" ? 0.839 : 0.786 }
 
         // Leave a little neck above the shoulders, including at the top
         // of a stride. The floor guard below takes care of tucked poses.
@@ -231,6 +254,9 @@ final class Cat {
         }
         for i in 0..<4 {
             solveLeg(i, flat)
+        }
+        if !isBird && !isMustelid {
+            for i in 0..<4 { cheekClearance(i) }
         }
         if isPlume { brushProfile() }
         solveTail(flat)
@@ -343,7 +369,8 @@ final class Cat {
         tail[0] = point
 
         let segCount = Double(Self.segments)
-        let step = 52.0 / segCount
+        var step = 52.0 / segCount
+        if let a = animal { step = a.length / Double(Self.segments) }
         var flatMotion = body.transform(aim).reject(Axes.camera.up).unit(body.nose * -1.0)
 
         for j in 1...Self.segments {
@@ -483,6 +510,10 @@ final class Cat {
     }
 
     func build() {
+        if animal != nil {
+            buildAnimal()
+            return
+        }
         let segCount = Double(Self.segments)
         for i in 0...Self.segments {
             round(tail[i], isPlume ? plumeRadius[i] : 4.55 - 2.72 * pow(Double(i) / segCount, 0.9), Self.tailPart + i)
@@ -524,6 +555,7 @@ final class Cat {
         }
         drawEars(-1)
         drawEars(1)
+        garment()
 
         yarnRadius = 0
         if p.stretch > 0.06 {

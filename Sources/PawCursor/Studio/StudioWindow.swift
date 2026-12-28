@@ -88,8 +88,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var warning = ARGBColor.white
 
     // Cached portrait assets
-    var heads: [CGImage?] = Array(repeating: nil, count: Cat.coatCount)
-    var headBuffers: [PixelBuffer?] = Array(repeating: nil, count: Cat.coatCount)
+    var heads: [CGImage?] = Array(repeating: nil, count: AnimalBook.companionCount)
+    var headBuffers: [PixelBuffer?] = Array(repeating: nil, count: AnimalBook.companionCount)
     var recording: Bool = false
 
     // Simulation & UI state
@@ -431,7 +431,11 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     func selectFamily(_ id: Int) {
         if id != 0 && !current.artReady { return }
         family = id
-        page = id == 1 ? Pocket.Shelf.indexOf(selection.id) / 12 : 0
+        if id == 0 {
+            page = selection.id / 15
+        } else {
+            page = id == 1 ? Pocket.Shelf.indexOf(selection.id) / 12 : 0
+        }
         resetStage()
     }
 
@@ -559,7 +563,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     func chooseId(_ id: Int) {
         if family == 3 { return }
         drafts[family].id = id
-        if family == 1 {
+        if family == 0 {
+            page = id / 15
+        } else if family == 1 {
             page = Pocket.Shelf.indexOf(id) / 12
         }
         resetStage()
@@ -748,8 +754,15 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             // Left (123), Right (124), Down (125), Up (126)
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
                 if family == 3 { return true }
+                if family == 0 {
+                    let total = AnimalBook.companionCount
+                    let step = keyCode == 123 ? -1 : keyCode == 124 ? 1 : keyCode == 126 ? -5 : 5
+                    let next = max(0, min(total - 1, selection.id + step))
+                    chooseId(next)
+                    return true
+                }
                 let columns = family == 1 ? 4 : 5
-                let total = family == 0 ? Cat.coatCount : (family == 1 ? 23 : 16)
+                let total = family == 1 ? 23 : 16
                 let offset: Int
                 switch keyCode {
                 case 123: offset = -1
@@ -757,14 +770,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
                 case 126: offset = -columns
                 default: offset = columns
                 }
-                let currentIndex = family == 0 ? selection.id : Pocket.Shelf.indexOf(selection.id)
-                var next = (currentIndex + total + offset) % total
-                if family == 0 && (keyCode == 125 || keyCode == 126) {
-                    let rows = (total + columns - 1) / columns
-                    let row = (currentIndex / columns + rows + (keyCode == 126 ? -1 : 1)) % rows
-                    next = min(total - 1, row * columns + currentIndex % columns)
-                }
-                chooseId(family == 0 ? next : Pocket.Shelf.idAt(balls: family == 2, position: next))
+                let currentIndex = Pocket.Shelf.indexOf(selection.id)
+                let next = (currentIndex + total + offset) % total
+                chooseId(Pocket.Shelf.idAt(balls: family == 2, position: next))
                 return true
             }
         }
@@ -801,10 +809,21 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "page":
             page = idx
             invalidate()
+        case "pagePrev":
+            if family == 0 { page = max(0, page - 1); invalidate() }
+        case "pageNext":
+            if family == 0 {
+                let pages = max(1, (AnimalBook.companionCount + 14) / 15)
+                page = min(pages - 1, page + 1)
+                invalidate()
+            }
         case "role":
             chooseId(idx)
         case "random":
-            chooseId((selection.id + Int.random(in: 1..<Cat.coatCount)) % Cat.coatCount)
+            let total = AnimalBook.companionCount
+            var next = Int.random(in: 0..<total)
+            if next == selection.id { next = (next + 1) % total }
+            chooseId(next)
         case "size":
             drafts[family].size = idx
             resetStage()

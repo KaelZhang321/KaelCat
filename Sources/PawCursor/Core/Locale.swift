@@ -108,7 +108,7 @@ final class AppLocale {
         self.quickChips = quickChips
     }
 
-    private static let all: [AppLocale] = [
+    static let all: [AppLocale] = [
         // 0: Simplified Chinese (zh-CN)
         AppLocale(
             trayText: "PawCursor · Option+P 或点击菜单栏打开面板",
@@ -139,7 +139,7 @@ final class AppLocale {
             timeout: "启动超时",
             runningNote: "正在桌面陪伴中",
             pausedNote: "已暂停桌面跟随",
-            coats: ["黑猫", "橘猫", "白猫·灰心", "三花", "美短银虎", "狸花", "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层", "小熊猫", "凯米尔色缅因"],
+            coats: ["黑猫", "橘猫", "白猫·灰心", "三花", "美短银虎", "狸花", "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层", "小熊猫", "凯米尔色缅因", "小熊猫·蜜糖", "小熊猫·银霜", "赤狐", "雪狐", "柴犬·年糕", "黑柴·芝麻", "白兔·团子", "奶茶兔", "垂耳兔·可可", "小企鹅·阿蓝", "小企鹅·海盐", "浣熊·栗子", "灰浣熊", "小鸡·布丁", "银狐·月影", "白柴·汤圆", "蜜糖浣熊", "小企鹅·暮色", "小鸡·桃酥", "小鸡·雪球", "叙利亚·金丝熊"],
             cursors: ["系统默认", "激光红点", "小鱼干", "毛线球", "逗猫羽毛", "小老鼠", "自定义指针"],
             sizes: ["小号", "中号", "大号"],
             studioActions: ["洗脸", "踩奶", "飞扑跳跃", "喵一声", "左爪拍击", "右爪拍击", "双爪拍击", "团身翻滚", "开心转圈", "转晕跌倒", "睡觉打盹", "伸懒腰醒来"],
@@ -175,7 +175,7 @@ final class AppLocale {
             timeout: "啟動逾時",
             runningNote: "正在桌面陪伴中",
             pausedNote: "已暫停桌面跟隨",
-            coats: ["黑貓", "橘貓", "白貓·灰心", "三花", "美短銀虎", "狸花", "暹羅貓", "乳牛貓", "布偶貓", "英短藍貓", "金漸層", "銀漸層", "小貓熊", "凱米爾色緬因"],
+            coats: ["黑貓", "橘貓", "白貓·灰心", "三花", "美短銀虎", "狸花", "暹羅貓", "乳牛貓", "布偶貓", "英短藍貓", "金漸層", "銀漸層", "小貓熊", "凱米爾色緬因", "小熊猫·蜜糖", "小熊猫·银霜", "赤狐", "雪狐", "柴犬·年糕", "黑柴·芝麻", "白兔·团子", "奶茶兔", "垂耳兔·可可", "小企鹅·阿蓝", "小企鹅·海盐", "浣熊·栗子", "灰浣熊", "小鸡·布丁", "银狐·月影", "白柴·汤圆", "蜜糖浣熊", "小企鹅·暮色", "小鸡·桃酥", "小鸡·雪球", "叙利亚·金丝熊"],
             cursors: ["系統預設", "雷射紅點", "小魚乾", "毛線球", "逗貓羽毛", "小老鼠", "自訂指標"],
             sizes: ["小號", "中號", "大號"],
             studioActions: ["洗臉", "踩奶", "飛撲跳躍", "喵一聲", "左爪拍擊", "右爪拍擊", "雙爪拍擊", "團身翻滾", "開心轉圈", "轉暈跌倒", "睡覺打盹", "伸懶腰醒來"],
@@ -211,7 +211,7 @@ final class AppLocale {
             timeout: "Startup timed out",
             runningNote: "Active on desktop",
             pausedNote: "Paused on desktop",
-            coats: ["Black Cat", "Orange", "White Heart", "Calico", "Silver Tabby", "Mackerel", "Siamese", "Tuxedo", "Ragdoll", "British Blue", "Golden", "Silver Mist", "Red Panda", "Cameo Maine Coon"],
+            coats: ["Black Cat", "Orange", "White Heart", "Calico", "Silver Tabby", "Mackerel", "Siamese", "Tuxedo", "Ragdoll", "British Blue", "Golden", "Silver Mist", "Red Panda", "Cameo Maine Coon", "Honey red panda", "Frost red panda", "Red fox", "Arctic fox", "Honey Shiba", "Sesame Shiba", "Snow bunny", "Milk tea bunny", "Cocoa lop", "Blue penguin", "Mint penguin", "Chestnut raccoon", "Grey raccoon", "Chick", "Moon fox", "Snow Shiba", "Honey raccoon", "Dusk penguin", "Peach chick", "Snow chick", "Syr. Golden"],
             cursors: ["System Default", "Laser Dot", "Dried Fish", "Yarn Ball", "Feather Toy", "Toy Mouse", "Custom Image"],
             sizes: ["Small", "Medium", "Large"],
             studioActions: ["Wash Face", "Knead", "Pounce Leap", "Meow", "Left Swat", "Right Swat", "Both Swat", "Roll Over", "Happy Spin", "Dizzy Fall", "Take a Nap", "Stretch Wake"],
@@ -247,7 +247,7 @@ final class AppLocale {
             timeout: "起動がタイムアウトしました",
             runningNote: "デスクトップで稼働中",
             pausedNote: "一時停止中",
-            coats: ["黒猫", "茶トラ", "白猫ハート", "三毛猫", "アメショ", "キジトラ", "シャム猫", "ハチワレ", "ラグドール", "ブリブルー", "金シェード", "銀シェード", "レッサーパンダ", "カメオメインクーン"],
+            coats: ["黒猫", "茶トラ", "白猫ハート", "三毛猫", "アメショ", "キジトラ", "シャム猫", "ハチワレ", "ラグドール", "ブリブルー", "金シェード", "銀シェード", "レッサーパンダ", "カメオメインクーン", "Honey red panda", "Frost red panda", "Red fox", "Arctic fox", "Honey Shiba", "Sesame Shiba", "Snow bunny", "Milk tea bunny", "Cocoa lop", "Blue penguin", "Mint penguin", "Chestnut raccoon", "Grey raccoon", "Chick", "Moon fox", "Snow Shiba", "Honey raccoon", "Dusk penguin", "Peach chick", "Snow chick", "Syr. Golden"],
             cursors: ["システム標準", "レーザー赤点", "煮干し", "毛糸玉", "猫じゃらし", "ネズミ玩具", "カスタム画像"],
             sizes: ["小", "中", "大"],
             studioActions: ["顔洗い", "ふみふみ", "飛びつき", "にゃー", "左パンチ", "右パンチ", "両手パンチ", "ごろりん", "ハッピー回転", "めまい転び", "おやすみ", "のび〜起床"],
@@ -283,7 +283,7 @@ final class AppLocale {
             timeout: "시작 시간 초과",
             runningNote: "바탕화면에서 활동 중",
             pausedNote: "일시정지됨",
-            coats: ["검은 냥이", "치즈 태비", "하트 백냥", "삼색 냥이", "실버 태비", "고등어냥", "샴 고양이", "턱시도냥", "랙돌", "블루 숏헤어", "골드 셰이드", "실버 셰이드", "레서판다", "카메오 메인쿤"],
+            coats: ["검은 냥이", "치즈 태비", "하트 백냥", "삼색 냥이", "실버 태비", "고등어냥", "샴 고양이", "턱시도냥", "랙돌", "블루 숏헤어", "골드 셰이드", "실버 셰이드", "레서판다", "카메오 메인쿤", "Honey red panda", "Frost red panda", "Red fox", "Arctic fox", "Honey Shiba", "Sesame Shiba", "Snow bunny", "Milk tea bunny", "Cocoa lop", "Blue penguin", "Mint penguin", "Chestnut raccoon", "Grey raccoon", "Chick", "Moon fox", "Snow Shiba", "Honey raccoon", "Dusk penguin", "Peach chick", "Snow chick", "Syr. Golden"],
             cursors: ["시스템 기본", "레이저 포인트", "말린 생선", "털실 공", "깃털 낚시대", "장난감 쥐", "사용자 이미지"],
             sizes: ["작게", "보통", "크게"],
             studioActions: ["세수하기", "꾹꾹이", "점프 덮치기", "야옹", "왼발 펀치", "오른발 펀치", "양발 펀치", "구르기", "신난 회전", "어질 꽈당", "낮잠 자기", "기지개 기상"],

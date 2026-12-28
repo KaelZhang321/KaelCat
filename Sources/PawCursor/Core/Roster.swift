@@ -16,7 +16,7 @@ struct Partner: Equatable, Hashable {
     static let firstBall = 25
     static let allFive = 40
     static let figureCount = 41
-    static let catCount = Cat.coatCount
+    static let catCount = AnimalBook.companionCount
 
     var kind: Int = 0
     var id: Int = 0
@@ -55,11 +55,11 @@ struct Partner: Equatable, Hashable {
         Partner(kind: kind, id: id, size: 1, spot: -1, pin: .zero)
     }
 
-    /// All 53 selectable single-partner gallery choices:
-    /// 14 cats & companions (0..13) + 23 Bubu costumes (0..24 skipping plates 2 & 3) + 16 Balls (25..40).
+    /// Selectable single-partner gallery choices:
+    /// companions (0..<catCount) + 23 Bubu costumes (0..24 skipping plates 2 & 3) + 16 Balls.
     static var gallery: [Partner] {
         var all: [Partner] = []
-        all.reserveCapacity(53)
+        all.reserveCapacity(catCount + 23 + 16)
         for id in 0..<catCount {
             all.append(Partner.make(cat, id))
         }

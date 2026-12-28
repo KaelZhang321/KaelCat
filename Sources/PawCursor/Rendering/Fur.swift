@@ -55,6 +55,10 @@ extension Cat {
     }
 
     func palette() {
+        if animal != nil {
+            animalPalette()
+            return
+        }
         let c = max(0, min(Cat.coatCount - 1, coat))
         coat = c
         fur = Self.rgb(Self.furs[c])
@@ -144,6 +148,7 @@ extension Cat {
         yarnCa = cos(yang)
         yarnSa = sin(yang)
         invYarnR = 1.0 / max(1.0, yarnRadius)
+        nativeColours()
 
         if isPlume { return }
         let segCount = Double(Self.segments)
@@ -313,6 +318,18 @@ extension Cat {
     }
 
     func pigment(_ qx: Double, _ qy: Double, _ qz: Double, _ id: Int, _ shade: Double) -> UInt32 {
+        if (id >= Self.clothPart && id <= Self.charmPart) || (id >= Self.hatClothPart && id <= Self.buttonFootPart) {
+            return accessoryColour(id, shade)
+        }
+        if isWild && id != Self.yarnPart { return wildPaint(V(qx, qy, qz), id, shade) }
+        if animal != nil { return animalInk(qx, qy, qz, id, shade) }
+        if !originalSkin && id == Self.trunkPart {
+            return velvet(printedBody(V(qx, qy, qz), trunkCoat(qx, qy, qz)), shade)
+        }
+        if id >= Self.tailPart && !originalSkin
+            && ((look[5] != 0 && coat != 3) || look.printType == .ring || look.printType == .tips) {
+            return printedTail(V(qx, qy, qz), id - Self.tailPart, shade)
+        }
         if id == Self.trunkPart { return velvet(trunkCoat(qx, qy, qz), shade) }
         if id >= Self.tailPart {
             return isPlume ? brushCoat(qx, qy, qz, id - Self.tailPart, shade) : velvet(tailBase[id - Self.tailPart], shade)
@@ -361,6 +378,9 @@ extension Cat {
         let mSq = mdx * mdx + mdy * mdy + mdz * mdz
         let rootBlend = mSq >= 225.0 ? 0.0 : (mSq <= 25.0 ? 1.0 : Ease.ramp(sqrt(mSq), 15.0, 5.0))
 
+        if look[4] != 0 || look.printType == .socks {
+            lcol = sockColour(V(qx, qy, qz), leg, lcol)
+        }
         if coat == Self.redPanda {
             lcol = rootBlend > 0 ? Self.blend(Self.espresso, trunkCoat(qx, qy, qz), rootBlend * 0.76) : Self.espresso
         } else if coat == Self.cameo {
@@ -445,6 +465,7 @@ extension Cat {
     }
 
     func markings(_ tx: Double, _ ty: Double, _ tz: Double) -> UInt32 {
+        if animal != nil { return facePattern(tx, ty, tz) }
         let x = abs(tx)
         if coat == Self.redPanda { return pandaFace(x, ty, tz) }
         if coat == Self.cameo { return cameoFace(x, ty, tz) }
@@ -549,7 +570,7 @@ extension Cat {
     }
 
     func mask(_ tx: Double, _ ty: Double, _ tz: Double, _ shade: Double) -> UInt32 {
-        let baseColor = velvet(markings(tx, ty, tz), shade)
+        let baseColor = velvet(printedFace(tx, ty, tz, markings(tx, ty, tz)), shade)
         if tz < 4.5 { return baseColor }
         let ax = abs(tx)
         let eye = tx > 0 ? leftEye : rightEye
@@ -593,6 +614,7 @@ extension Cat {
                 }
             }
         }
+        if animal != nil { return animalSmile(tx, ty, tz, ax, baseColor) }
         if coat == Self.redPanda && ax < 3.2 && ty < -0.6 && ty > -4.4 {
             let dy = ty + 2.5
             if tx * tx * 0.134 + dy * dy * 0.40 - 0.21 * dy < 1.0 {

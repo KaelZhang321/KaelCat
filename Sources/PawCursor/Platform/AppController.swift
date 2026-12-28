@@ -5,17 +5,13 @@ import UniformTypeIdentifiers
 
 /// Native macOS application controller — 1:1 port of `Desktop.cs`, `Integration.cs` & `Renderer.cs`.
 final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private static let coats = [
-        "黑猫", "橘猫", "白猫 · 灰心", "三花", "美短 · 银虎斑", "狸花",
-        "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层",
-        "小熊猫", "凯米尔色缅因"
-    ]
+    private static let coats = AppLocale.all[0].coats
     private static let actions = [
         "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch",
         "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake"
     ]
     private static let levels = [0, 15, 35, 65, 100]
-    private static let testFrames = 512 + 24 * coats.count // 848 frames
+    private static let testFrames = 512 + 24 * coats.count // 1352 frames
 
     private struct FrameSample {
         var pointer: CGPoint = .zero
@@ -1495,9 +1491,42 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Pocket.Shelf.release()
 
             let ms = Int(((CFAbsoluteTimeGetCurrent() - t0) * 1000.0).rounded())
-            print("PASS: 53 gallery choices, legacy import, independent preferences, five-ball wave and companion cues, 3 duet rehearsals at 30/60/120 Hz")
-            print("PASS: 848 frames / 14 coats / 16 actions / 3 timed paw hits / 11 embedded cues")
+            print("PASS: \(Partner.catCount + 23 + 16) gallery choices, legacy import, independent preferences, five-ball wave and companion cues, 3 duet rehearsals at 30/60/120 Hz")
+            print("PASS: \(testFrames) frames / \(coats.count) companions / 16 actions / 3 timed paw hits / 11 embedded cues")
             print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
+            // Optional developer export of companion gallery portraits (catN.png)
+            if let dir = ProcessInfo.processInfo.environment["PAWCURSOR_PORTRAIT_DIR"], !dir.isEmpty {
+                try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+                let model = Cat(density: 2)
+                for id in 0..<AnimalBook.companionCount {
+                    let src = PixelBuffer(width: 344, height: 344)
+                    var pose = Moves.sit(0.38, false)
+                    pose.yaw = -0.58
+                    src.clear()
+                    model.drawDirect(dest: src, drawX: 164, drawY: 259, unit: 2, coat: id, posture: pose, time: 0.38)
+                    var x0 = src.width, y0 = src.height, x1 = 0, y1 = 0
+                    for j in 0..<src.height {
+                        for i in 0..<src.width where (src.pixels[j * src.width + i] >> 24) > 45 {
+                            x0 = min(x0, i); y0 = min(y0, j); x1 = max(x1, i); y1 = max(y1, j)
+                        }
+                    }
+                    if x1 < x0 || y1 < y0 { continue }
+                    let side = max(x1 - x0, y1 - y0) + 28
+                    let left = (x0 + x1 - side) / 2, top = (y0 + y1 - side) / 2
+                    let out = PixelBuffer(width: side, height: side)
+                    for j in 0..<side {
+                        for i in 0..<side {
+                            let sx = i + left, sy = j + top
+                            if sx >= 0 && sy >= 0 && sx < src.width && sy < src.height {
+                                out.pixels[j * side + i] = src.pixels[sy * src.width + sx]
+                            }
+                        }
+                    }
+                    if let cg = out.makeCGImage(), let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cat\(id).png"))
+                    }
+                }
+            }
             print("PASS: 6 procedural CursorToys + 5-locale StudioWindow snapshots (light/dark, 1.0x-2.0x DPI) in \(ms) ms")
             print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")
             print("PASS: random quips — 100 built-in lines, one phrase per Return, file round-trip, empty list restores defaults")
