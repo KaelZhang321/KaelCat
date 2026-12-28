@@ -926,6 +926,60 @@ enum StudioAndMotionChecks {
         }
         print("PASS: animals-only partner filter + trailing yarn string physics and rendering")
         fflush(stdout)
+        // Studio preview flicker guards: pure draw (no clock/pose mutation inside draw),
+        // deduplicated telemetry invalidation, and partial-vs-full stage pixel equivalence.
+        do {
+            let pw = StudioWindow()
+            var pst = StudioWindow.State()
+            pst.artReady = true
+            pw.beginDraft(pst)
+            pw.dpi = 1.0
+            pw.resetStage()
+            let nowBefore = pw.now
+            let poseBefore = pw.previewKitten.pose.head
+            for darkMode in [false, true] {
+                pw.dark = darkMode
+                let full = pw.frame(scale: 1.0, darkMode: darkMode)
+                let dirty = CGRect(x: 24, y: floor(pw.stage.minY), width: 362, height: ceil(pw.stage.height + 1))
+                let part = PixelBuffer(width: full.width, height: full.height)
+                memcpy(part.pixels, full.pixels, full.width * full.height * 4)
+                pw.handleDraw(part.context, dirtyRect: dirty)
+                for py in Int(pw.stage.minY)..<Int(pw.stage.maxY) {
+                    for px in Int(pw.stage.minX)..<Int(pw.stage.maxX) {
+                        let a = full.pixels[py * full.width + px], b = part.pixels[py * part.width + px]
+                        let dr = abs(Int((a >> 16) & 0xff) - Int((b >> 16) & 0xff))
+                        let dg = abs(Int((a >> 8) & 0xff) - Int((b >> 8) & 0xff))
+                        let db = abs(Int(a & 0xff) - Int(b & 0xff))
+                        if max(dr, max(dg, db)) > 8 {
+                            throw MotionChecks.CheckError(message: "Studio stage partial/full mismatch (dark=\(darkMode)) at \(px),\(py)")
+                        }
+                    }
+                }
+            }
+            if pw.now != nowBefore || (pw.previewKitten.pose.head - poseBefore).length > 0.0001 {
+                throw MotionChecks.CheckError(message: "Studio draw mutated preview simulation state")
+            }
+            let curMood = pst.moodLabel, curKey = pst.keyPermIssue
+            pw.openNear(
+                cursorScreenTopLeft: CGPoint(x: 240, y: 240),
+                workAreaTopLeft: CGRect(x: 0, y: 0, width: 1200, height: 800),
+                state: pst
+            )
+            pw.hidePanel()
+            pw.updateLiveTelemetry(moodLabel: "baseline", keyPermIssue: 0)
+            let redrawCount = pw.fullRedrawRequestCount
+            pw.updateLiveTelemetry(moodLabel: "baseline", keyPermIssue: 0)
+            if pw.fullRedrawRequestCount != redrawCount {
+                throw MotionChecks.CheckError(message: "Unchanged Studio telemetry triggered full redraw")
+            }
+            pw.updateLiveTelemetry(moodLabel: "baseline2", keyPermIssue: 0)
+            if pw.fullRedrawRequestCount != redrawCount + 1 {
+                throw MotionChecks.CheckError(message: "Changed Studio telemetry did not request redraw")
+            }
+            pw.dispose()
+        }
+        print("PASS: Studio preview draw purity, telemetry dedup and partial/full pixel parity (light/dark)")
+        fflush(stdout)
         try verifyStudioCrashPaths()
         print("PASS: Studio mode/tab/page switching stress (60,000 random ops + family/page-next sequences, zero crashes)")
         fflush(stdout)

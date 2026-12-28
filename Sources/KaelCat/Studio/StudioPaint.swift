@@ -447,9 +447,6 @@ extension StudioWindow {
         if recording {
             zones.removeAll(keepingCapacity: true)
         }
-        if stageReset {
-            stepPreview(0.016)
-        }
         colors(darkMode)
         Self.setQuality(g)
         g.setFillColor(paper.cgColor)

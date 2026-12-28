@@ -211,7 +211,10 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     private var _window: StudioPanelWindow?
     private var contentView: StudioContentView?
     private var stageTimer: Timer?
+    private var stageDisplayLink: AnyObject?
     private var currentTimerIntervalMs: Int = 0
+    private var previewAccumDt: Double = 0
+    private var lastStageTickUptime: CFTimeInterval = 0
     private var lastWheelCatTime: Double = -10
     private var cachedToyCursorId: Int = -1
     private var cachedToyCursorPath: String = ""
@@ -287,7 +290,10 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         layer.borderColor = (dark ? Self.c(0x3a404d) : Self.c(0xd6dae2)).cgColor
     }
 
+    private(set) var fullRedrawRequestCount: Int = 0
+
     func invalidate() {
+        fullRedrawRequestCount += 1
         contentView?.needsDisplay = true
     }
 
@@ -346,6 +352,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func updateLiveTelemetry(moodLabel: String, keyPermIssue: Int) {
+        guard current.moodLabel != moodLabel || current.keyPermIssue != keyPermIssue else { return }
         current.moodLabel = moodLabel
         current.keyPermIssue = keyPermIssue
         invalidate()
@@ -459,22 +466,38 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     private func startStageTimer(intervalMs: Int) {
-        if stageTimer != nil && currentTimerIntervalMs == intervalMs {
+        currentTimerIntervalMs = intervalMs
+        if stageTimer != nil || stageDisplayLink != nil { return }
+        previewAccumDt = 0
+        lastStageTickUptime = ProcessInfo.processInfo.systemUptime
+        if #available(macOS 14.0, *), let view = contentView {
+            let dl = view.displayLink(target: self, selector: #selector(onStageDisplayLink(_:)))
+            dl.add(to: .main, forMode: .common)
+            stageDisplayLink = dl
             return
         }
-        stopStageTimer()
-        currentTimerIntervalMs = intervalMs
-        let timer = Timer(timeInterval: Double(intervalMs) / 1000.0, repeats: true) { [weak self] _ in
+        let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
             self?.onStageTick()
         }
         RunLoop.main.add(timer, forMode: .common)
         stageTimer = timer
     }
 
+    @available(macOS 14.0, *)
+    @objc private func onStageDisplayLink(_ sender: CADisplayLink) {
+        onStageTick()
+    }
+
     private func stopStageTimer() {
         stageTimer?.invalidate()
         stageTimer = nil
+        if #available(macOS 14.0, *), let dl = stageDisplayLink as? CADisplayLink {
+            dl.invalidate()
+        }
+        stageDisplayLink = nil
         currentTimerIntervalMs = 0
+        previewAccumDt = 0
+        lastStageTickUptime = 0
     }
 
     func beginDraft(_ s: State) {
@@ -518,6 +541,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         inside = false
         stagePointer = CGPoint(x: 181, y: 178)
         onRolePreviewed?(family)
+        stepPreview(0.016)
         invalidate()
     }
 
@@ -531,24 +555,33 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             lastStudioLiveFire = time
             onStudioLiveTick?(elapsed)
         }
-        let dt = max(0.004, min(0.06, time - lastTick))
-        lastTick = time
-        stepPreview(dt)
+        let delta = lastStageTickUptime == 0
+            ? (1.0 / 60.0)
+            : max(0.001, min(0.1, time - lastStageTickUptime))
+        lastStageTickUptime = time
+        previewAccumDt += delta
 
         let calm = previewKitten.state == "idle" || previewKitten.state == "sit"
-        let nextIntervalMs: Int
-                if previewKitten.state == "sleep" {
-            nextIntervalMs = 45
+        let targetDt: Double
+        if previewKitten.state == "sleep" {
+            targetDt = 1.0 / 20.0
         } else if calm && !inside && currentActionLabel.isEmpty {
-            nextIntervalMs = 28
+            targetDt = 1.0 / 30.0
         } else {
-            nextIntervalMs = 16
+            targetDt = 1.0 / 60.0
         }
-    
-        if nextIntervalMs != currentTimerIntervalMs {
-            startStageTimer(intervalMs: nextIntervalMs)
+        currentTimerIntervalMs = Int((targetDt * 1000).rounded())
+
+        // Advance only in whole multiples of the display frame period so steps are
+        // uniform and never cause partial-frame speed changes or catch-up lurches.
+        if previewAccumDt + 0.001 >= targetDt {
+            let dt = min(0.05, previewAccumDt)
+            previewAccumDt = max(0, previewAccumDt - targetDt)
+            if previewAccumDt > targetDt { previewAccumDt = 0 }
+            lastTick = time
+            stepPreview(dt)
+            invalidateStage()
         }
-        invalidateStage()
     }
 
     func stepPreview(_ dt: Double) {
@@ -1131,6 +1164,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     func handleDraw(_ ctx: CGContext, dirtyRect: CGRect) {
         ctx.saveGState()
         ctx.scaleBy(x: dpi, y: dpi)
+        colors(dark)
         if !stageReset
             && dirtyRect.maxX <= (Self.rx - 6) * dpi
             && dirtyRect.minY > 94 * dpi
