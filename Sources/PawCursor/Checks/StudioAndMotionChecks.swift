@@ -813,6 +813,7 @@ enum StudioAndMotionChecks {
     static func verify() throws {
         try verifyPlayfulInteractions()
         try verifySalaryAndSpeech()
+        try verifyVocab()
         try verifySpeciesMotion()
         print("PASS: species motion parity sweep (all gallery animals, 16+ actions, swipes, PandaMotion)")
         fflush(stdout)
@@ -1074,6 +1075,99 @@ enum StudioAndMotionChecks {
                     if !inter.isNull && inter.width > 0.5 && inter.height > 0.5 {
                         // addZone for flagW or btn — overlapping clickable zones indicate a layout bug
                         throw MotionChecks.CheckError(message: "overlapping zones on tab \(tabIdx): \(rightZones[i].tag)[\(rightZones[i].index)] \(rightZones[i].rect) vs \(rightZones[j].tag)[\(rightZones[j].index)] \(rightZones[j].rect)")
+                    }
+                }
+            }
+        }
+    }
+
+
+
+    private static func verifyVocab() throws {
+        func expect(_ cond: Bool, _ msg: String) throws {
+            if !cond { throw MotionChecks.CheckError(message: msg) }
+        }
+        for b in 0..<3 {
+            let bank = Vocab.bank(b)
+            try expect(bank.count >= 120, "bank \(b) should have >= 120 words")
+            try expect(Set(bank.map { $0.en }).count == bank.count, "bank \(b) has duplicate en words")
+            try expect(bank.allSatisfy { !$0.zh.isEmpty && !$0.phonetic.isEmpty }, "bank \(b) has empty translation/phonetic")
+        }
+        let day = "2026-12-28"
+        let p10a = Vocab.dailyPool(bankIndex: 0, count: 10, dayKey: day)
+        let p10b = Vocab.dailyPool(bankIndex: 0, count: 10, dayKey: day)
+        try expect(p10a == p10b, "daily pool must be deterministic for same day/bank/count")
+        let p15 = Vocab.dailyPool(bankIndex: 0, count: 15, dayKey: day)
+        try expect(Array(p15.prefix(10)) == p10a, "increasing count from 10 to 15 must keep first 10 words")
+        for n in [5, 10, 15, 20, 30] {
+            let pool = Vocab.dailyPool(bankIndex: 1, count: n, dayKey: day)
+            try expect(pool.count == n && Set(pool.map { $0.en }).count == n, "pool size/uniqueness for N=\(n)")
+        }
+
+        // Cyclic scheduler: 5 words -> first 5 draws cover all 5 without repeat; 6th starts new cycle.
+        var state = VocabProgress()
+        var seq: [String] = []
+        let t0: TimeInterval = 1_800_000_000
+        for i in 0..<10 {
+            let r = Vocab.nextWord(bankIndex: 0, count: 5, intervalIndex: 1, nowWall: t0 + Double(i) * 1000,
+                                   dayKey: day, state: &state, unitRandom: { 0.5 })
+            seq.append(r.word.en)
+            try expect(r.total == 5, "cycle total should be 5")
+            try expect(r.pos == (i % 5) + 1, "cycle position should be 1..5 repeating")
+        }
+        try expect(Set(Array(seq[0..<5])).count == 5, "first 5 draws must cover all 5 pool words once")
+        try expect(Set(Array(seq[5..<10])).count == 5, "next 5 draws must form another full cycle")
+        try expect(seq[4] != seq[5], "cycle boundary should avoid immediate back-to-back repeat")
+
+        // Interval bounds respected
+        for idx in 0..<3 {
+            let range = Vocab.intervalRange(idx)
+            let st1 = Vocab.nextWord(bankIndex: 0, count: 5, intervalIndex: idx, nowWall: t0, dayKey: day,
+                                     state: &state, unitRandom: { 0.0 }).word
+            _ = st1
+            try expect(state.nextAt - t0 >= range.0 - 0.001 && state.nextAt - t0 <= range.1, "interval lower/upper bound idx \(idx)")
+        }
+
+        // VocabProgress persistence
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pc-vocab-test-\(UUID().uuidString).json")
+        Vocab.saveProgress(state, to: url)
+        let back = Vocab.loadProgress(from: url)
+        try? FileManager.default.removeItem(at: url)
+        try expect(back == state, "vocab progress JSON round-trip mismatch")
+
+        // Studio voice page vocab zones & callbacks (right column only)
+        let st = StudioWindow()
+        var stState = StudioWindow.State()
+        st.syncState(stState)
+        st.beginDraft(stState)
+        st.dpi = 1.0
+        st.dispatch("tab", 5)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        let tags = Set(st.zones.filter { $0.rect.minX >= 405 }.map { $0.tag })
+        for tag in ["vocabEnabled", "vocabDailyCount", "vocabBank", "vocabInterval", "vocabNow", "speechQuips", "speechSalary", "speechRate", "speechPreview"] {
+            try expect(tags.contains(tag), "voice page missing vocab/voice zone \(tag)")
+        }
+        var dc = -1, bk = -1, iv = -1, nowClicked = 0
+        st.onVocabDailyCountPicked = { dc = $0 }
+        st.onVocabBankPicked = { bk = $0 }
+        st.onVocabIntervalPicked = { iv = $0 }
+        st.onVocabNowRequested = { nowClicked += 1 }
+        st.dispatch("vocabDailyCount", 3)
+        st.dispatch("vocabBank", 2)
+        st.dispatch("vocabInterval", 0)
+        st.dispatch("vocabNow", 0)
+        try expect(dc == 3 && bk == 2 && iv == 0 && nowClicked == 1, "vocab Studio callbacks mismatch")
+
+        // Non-overlapping right-column zones on voice & salary pages
+        for tabIdx in [4, 5] {
+            st.dispatch("tab", tabIdx)
+            _ = st.frame(scale: 1.0, darkMode: false)
+            let right = st.zones.filter { $0.rect.minX >= 405 }
+            for i in 0..<right.count {
+                for j in (i + 1)..<right.count {
+                    let inter = right[i].rect.intersection(right[j].rect)
+                    if !inter.isNull && inter.width > 0.5 && inter.height > 0.5 {
+                        throw MotionChecks.CheckError(message: "tab \(tabIdx) zone overlap \(right[i].tag) vs \(right[j].tag)")
                     }
                 }
             }

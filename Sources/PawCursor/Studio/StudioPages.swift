@@ -564,37 +564,48 @@ extension StudioWindow {
 
     func voicePage(_ g: CGContext) {
         let zh = langIsZh()
-        write(g, zh ? "语言播报设置" : "Voice & speech settings", Self.r(Self.rx, 136, Self.rw, 24), 15, ink, bold: true, left: true)
-        write(g, zh ? "让桌面气泡开口说话，中/英自动匹配系统音色" : "Read bubbles aloud with matching Chinese/English voices",
-              Self.r(Self.rx, 160, Self.rw, 20), 11.5, muted, left: true)
+        write(g, zh ? "语言播报设置" : "Voice & speech", Self.r(Self.rx, 132, Self.rw, 22), 14.5, ink, bold: true, left: true)
+        write(g, zh ? "气泡语音播报（中英文自动匹配系统本地音色）" : "Bubble speech (auto Chinese/English voices)",
+              Self.r(Self.rx, 153, Self.rw, 18), 11, muted, left: true)
 
-        flagW(g, Self.rx, 200, 270, zh ? "播报语录文字" : "Speak quips", "speechQuips", current.speechQuips)
-        flagW(g, Self.rx + 281, 200, 268, zh ? "语音播报工资" : "Speak salary", "speechSalary", current.speechSalary)
+        flagW(g, Self.rx, 178, 270, zh ? "播报语录文字" : "Speak quips", "speechQuips", current.speechQuips)
+        flagW(g, Self.rx + 281, 178, 268, zh ? "语音播报工资" : "Speak salary", "speechSalary", current.speechSalary)
 
-        payLabel(g, 254, zh ? "朗读语速" : "Rate", width: 96)
-        bar(g, Self.r(Self.rx + 96, 250, Self.rw - 96, 36),
+        payLabel(g, 223, zh ? "语速" : "Rate", width: 64)
+        bar(g, Self.r(Self.rx + 64, 220, 340, 34),
             zh ? ["偏慢", "标准", "稍快"] : ["Slow", "Normal", "Fast"],
-            max(0, min(2, current.speechRate)), "speechRate", 13)
+            max(0, min(2, current.speechRate)), "speechRate", 12.5)
+        btn(g, Self.r(Self.rx + 414, 222, 135, 32), zh ? "试听工资语音" : "Test voice", "speechPreview", 0, on: false, size: 11.5)
 
-        btn(g, Self.r(Self.rx, 304, 270, 36), zh ? "试听一句工资播报" : "Preview salary speech", "speechPreview", 0, on: false, size: 12.5)
-        write(g, zh ? "立即试听语音音色与语速" : "Hear voice and rate",
-              Self.r(Self.rx + 280, 304, 268, 36), 11.5, muted, left: true)
+        Self.fillRound(g, Self.r(Self.rx, 265, Self.rw, 1), 0, line, .clear, 0)
 
-        Self.fillRound(g, Self.r(Self.rx, 360, Self.rw, 120), 12, soft, line, 1)
-        let lines = zh ? [
-            "播报语录文字：语录气泡出现时自动朗读，中英文自动识别。",
-            "语音播报工资：整点播报和薪资试算时，念出已赚的具体金额。",
-            "使用 macOS 系统本地语音（不联网），不会消耗流量。",
-            "多条朗读会自动排队依次进行，不会互相重叠打断。"
-        ] : [
-            "Speak quips: reads quip bubbles aloud in Chinese or English.",
-            "Speak salary: announces earned amount at hourly & test reports.",
-            "Uses built-in macOS speech voices locally — no network needed.",
-            "Utterances are queued in order and never overlap."
-        ]
-        for (i, line) in lines.enumerated() {
-            write(g, line, Self.r(Self.rx + 14, 374 + CGFloat(i) * 25, Self.rw - 28, 22),
-                  11.8, i == 3 ? muted : ink, left: true)
-        }
+        write(g, zh ? "每日随机单词" : "Daily vocabulary", Self.r(Self.rx, 275, 200, 24), 13.5, ink, bold: true, left: true)
+        write(g, current.vocabProgressText, Self.r(Self.rx + 200, 275, Self.rw - 200, 24), 11, muted, left: false)
+
+        payLabel(g, 306, zh ? "每天词数" : "Per day", width: 80)
+        let cntLabels = Vocab.dailyCountChoices.map { String($0) + (zh ? "个" : "") }
+        bar(g, Self.r(Self.rx + 80, 303, Self.rw - 80, 34), cntLabels,
+            max(0, min(4, current.vocabDailyCountIndex)), "vocabDailyCount", 12)
+
+        payLabel(g, 346, zh ? "词库" : "Bank", width: 80)
+        let banks = zh ? Vocab.bankNames : ["IELTS", "Daily", "Workplace"]
+        bar(g, Self.r(Self.rx + 80, 343, Self.rw - 80, 34), banks,
+            max(0, min(2, current.vocabBankIndex)), "vocabBank", 12.5)
+
+        payLabel(g, 386, zh ? "随机间隔" : "Interval", width: 80)
+        bar(g, Self.r(Self.rx + 80, 383, Self.rw - 80, 34),
+            zh ? ["5–9分钟", "10–18分钟", "25–45分钟"] : ["5–9 min", "10–18 min", "25–45 min"],
+            max(0, min(2, current.vocabIntervalIndex)), "vocabInterval", 12)
+
+        flagW(g, Self.rx, 426, 270, zh ? "开启每日单词" : "Enable vocab", "vocabEnabled", current.vocabEnabled)
+        btn(g, Self.r(Self.rx + 281, 428, 268, 36), zh ? "立即出一个单词" : "Show a word now", "vocabNow", 0, on: true, size: 12.5)
+
+        // Word card preview (mirrors desktop bubble: English + phonetic on line 1, Chinese on line 2)
+        Self.fillRound(g, Self.r(Self.rx, 478, Self.rw, 102), 12, peach, accent, 1)
+        let w = current.vocabPreviewWord
+        write(g, zh ? "词卡预览 · 弹出时先朗读英文，再朗读中文翻译" : "Word preview · speaks English then Chinese",
+              Self.r(Self.rx + 14, 486, Self.rw - 28, 20), 11, accentInk, left: true)
+        write(g, "\(w.en)   \(w.phonetic)", Self.r(Self.rx + 14, 510, Self.rw - 28, 28), 16.5, ink, bold: true, left: true)
+        write(g, w.zh, Self.r(Self.rx + 14, 544, Self.rw - 28, 26), 13.5, ink, left: true)
     }
 }

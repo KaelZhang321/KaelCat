@@ -125,6 +125,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var speechQuipsEnabled: Bool = false
     private var speechRateIndex: Int = 1
     private lazy var speech = SpeechManager()
+    private var vocabEnabled: Bool = false
+    private var vocabDailyCountIndex: Int = 1
+    private var vocabBankIndex: Int = 0
+    private var vocabIntervalIndex: Int = 1
+    private var vocabProgress = VocabProgress()
     private var tsundereTracker = MouseGestureTracker()
     private var lastTsundereAt: Double = -1000
     private var pokeTimes: [Double] = []
@@ -193,6 +198,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var quipFile: URL { configDir.appendingPathComponent("quips.txt") }
     private var reminderFile: URL { configDir.appendingPathComponent("reminders.txt") }
     private var salaryFile: URL { configDir.appendingPathComponent("salary.json") }
+    private var vocabFile: URL { configDir.appendingPathComponent("vocab-state.json") }
 
     init(testMode: Bool = false, openOnLaunch: Bool = false, startOnDesktop: Bool = false) {
         self.testMode = testMode
@@ -238,6 +244,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loadOptions()
         salaryConfig = SalaryCalculator.load(from: salaryFile)
         applySpeechRate()
+        vocabProgress = Vocab.loadProgress(from: vocabFile)
         applyYarnPace()
         setupStatusItem()
         setupGlobalInput()
@@ -829,6 +836,53 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.previewSalarySpeech()
         }
+        studio.onVocabEnabledToggled = { [weak self] in
+            guard let self else { return }
+            self.vocabEnabled.toggle()
+            if self.vocabEnabled { self.vocabProgress.nextAt = Date().timeIntervalSince1970 + 25 }
+            if !self.testMode { Vocab.saveProgress(self.vocabProgress, to: self.vocabFile) }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onVocabDailyCountPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < Vocab.dailyCountChoices.count else { return }
+            self.vocabDailyCountIndex = idx
+            self.vocabProgress.lastWord = nil
+            if !self.testMode { Vocab.saveProgress(self.vocabProgress, to: self.vocabFile) }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onVocabBankPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < Vocab.bankNames.count else { return }
+            self.vocabBankIndex = idx
+            self.vocabProgress.dayKey = ""
+            self.vocabProgress.lastWord = nil
+            if !self.testMode { Vocab.saveProgress(self.vocabProgress, to: self.vocabFile) }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onVocabIntervalPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < Vocab.intervalChoices.count else { return }
+            self.vocabIntervalIndex = idx
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onVocabNowRequested = { [weak self] in
+            guard let self else { return }
+            let nowWall = Date().timeIntervalSince1970
+            let n = Vocab.dailyCountChoices[max(0, min(4, self.vocabDailyCountIndex))]
+            let picked = Vocab.nextWord(bankIndex: self.vocabBankIndex, count: n, intervalIndex: self.vocabIntervalIndex,
+                                       nowWall: nowWall, dayKey: Vocab.dayKey(), state: &self.vocabProgress)
+            if !self.testMode {
+                Vocab.saveProgress(self.vocabProgress, to: self.vocabFile)
+                self.presentFeatureCard(text: "\(picked.word.en)  \(picked.word.phonetic)\n\(picked.word.zh)",
+                                        badge: self.lang <= 1 ? "每日单词 \(picked.pos)/\(picked.total)" : "Word \(picked.pos)/\(picked.total)",
+                                        duration: 8.5, priority: 2, now: self.elapsed())
+                self.speech.speakPair(en: picked.word.en, zh: picked.word.zh)
+            }
+            self.studio.queuedPreviewDemo = "meow"
+            self.syncStudio()
+        }
         studio.onOpenInputMonitoringRequested = { [weak self] in
             guard let self else { return }
             if self.currentKeyPermissionIssue() != 0 {
@@ -963,7 +1017,13 @@ private func currentKeyPermissionIssue() -> Int {
             salaryTestText: salaryTestText,
             speechSalary: speechSalaryEnabled,
             speechQuips: speechQuipsEnabled,
-            speechRate: speechRateIndex
+            speechRate: speechRateIndex,
+            vocabEnabled: vocabEnabled,
+            vocabDailyCountIndex: vocabDailyCountIndex,
+            vocabBankIndex: vocabBankIndex,
+            vocabIntervalIndex: vocabIntervalIndex,
+            vocabPreviewWord: vocabPreviewWordDisplay(),
+            vocabProgressText: vocabProgressSummary()
         )
     }
 
@@ -1076,7 +1136,11 @@ private func currentKeyPermissionIssue() -> Int {
                 salaryEnabled ? "1" : "0",
                 speechSalaryEnabled ? "1" : "0",
                 speechQuipsEnabled ? "1" : "0",
-                String(speechRateIndex)
+                String(speechRateIndex),
+                vocabEnabled ? "1" : "0",
+                String(vocabDailyCountIndex),
+                String(vocabBankIndex),
+                String(vocabIntervalIndex)
             ].joined(separator: ",")
             let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
             try Roster.atomicWrite(file: configFile, text: body)
@@ -1130,6 +1194,10 @@ private func currentKeyPermissionIssue() -> Int {
                     if vals.count >= 27 { speechSalaryEnabled = vals[26] != 0 }
                     if vals.count >= 28 { speechQuipsEnabled = vals[27] != 0 }
                     if vals.count >= 29 { speechRateIndex = max(0, min(2, vals[28])) }
+                    if vals.count >= 30 { vocabEnabled = vals[29] != 0 }
+                    if vals.count >= 31, vals[30] >= 0, vals[30] < Vocab.dailyCountChoices.count { vocabDailyCountIndex = vals[30] }
+                    if vals.count >= 32, vals[31] >= 0, vals[31] < Vocab.bankNames.count { vocabBankIndex = vals[31] }
+                    if vals.count >= 33, vals[32] >= 0, vals[32] < Vocab.intervalChoices.count { vocabIntervalIndex = vals[32] }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1958,11 +2026,76 @@ private func currentKeyPermissionIssue() -> Int {
     }
 
     private func updateSalaryAndVocab(nowWall: Double) {
-        guard !testMode, salaryEnabled else { return }
-        guard SalaryCalculator.reportDue(nowWall: nowWall, cfg: salaryConfig) else { return }
-        salaryConfig.lastReportKey = SalaryCalculator.hourKey(nowWall: nowWall)
-        SalaryCalculator.save(salaryConfig, to: salaryFile)
-        runSalaryReport(nowWall: nowWall, testOnly: false)
+        guard !testMode else { return }
+        if salaryEnabled, SalaryCalculator.reportDue(nowWall: nowWall, cfg: salaryConfig) {
+            salaryConfig.lastReportKey = SalaryCalculator.hourKey(nowWall: nowWall)
+            SalaryCalculator.save(salaryConfig, to: salaryFile)
+            runSalaryReport(nowWall: nowWall, testOnly: false)
+        }
+        updateVocabTick(nowWall: nowWall)
+    }
+
+    private func vocabPreviewWordDisplay() -> WordItem {
+        let n = Vocab.dailyCountChoices[max(0, min(4, vocabDailyCountIndex))]
+        let today = Vocab.dayKey()
+        let pool = Vocab.dailyPool(bankIndex: vocabBankIndex, count: n, dayKey: today)
+        if vocabProgress.bankIndex == vocabBankIndex, vocabProgress.dayKey == today,
+           let lw = vocabProgress.lastWord, pool.contains(where: { $0.en == lw.en }) {
+            return lw
+        }
+        return pool.first ?? WordItem(en: "perseverance", zh: "坚持不懈", phonetic: "")
+    }
+
+    private func vocabProgressSummary() -> String {
+        let n = Vocab.dailyCountChoices[max(0, min(4, vocabDailyCountIndex))]
+        if lang <= 1 { return "今日已出现 \(vocabProgress.shownToday) 次 · 每轮 \(n) 词循环" }
+        return "\(vocabProgress.shownToday) shown today · cycle of \(n)"
+    }
+
+    private func nextSevenAmWall(from nowWall: Double) -> TimeInterval {
+        let cal = Calendar.current
+        let now = Date(timeIntervalSince1970: nowWall)
+        let hour = cal.component(.hour, from: now)
+        var comps = cal.dateComponents([.year, .month, .day], from: now)
+        comps.hour = 7
+        comps.minute = 0
+        var d = cal.date(from: comps) ?? now
+        if hour >= 23, let tomorrow = cal.date(byAdding: .day, value: 1, to: d) { d = tomorrow }
+        return d.timeIntervalSince1970 + 5
+    }
+
+    private func updateVocabTick(nowWall: Double) {
+        guard vocabEnabled else { return }
+        let hour = Calendar.current.component(.hour, from: Date(timeIntervalSince1970: nowWall))
+        // Daytime only: 07:00–22:59. Outside window, schedule cleanly for next 07:00.
+        if hour < 7 || hour >= 23 {
+            let target = nextSevenAmWall(from: nowWall)
+            if abs(vocabProgress.nextAt - target) > 5 {
+                vocabProgress.nextAt = target
+                Vocab.saveProgress(vocabProgress, to: vocabFile)
+            }
+            return
+        }
+        if vocabProgress.nextAt == 0 {
+            vocabProgress.nextAt = nowWall + 30
+            Vocab.saveProgress(vocabProgress, to: vocabFile)
+        }
+        guard nowWall >= vocabProgress.nextAt else { return }
+        // Yield politely while another bubble is on screen or cat is speaking a tsundere line.
+        if featureText != nil || currentQuip != nil || currentReminder != nil {
+            vocabProgress.nextAt = nowWall + 45
+            Vocab.saveProgress(vocabProgress, to: vocabFile)
+            return
+        }
+        let n = Vocab.dailyCountChoices[max(0, min(4, vocabDailyCountIndex))]
+        let picked = Vocab.nextWord(bankIndex: vocabBankIndex, count: n, intervalIndex: vocabIntervalIndex,
+                                   nowWall: nowWall, dayKey: Vocab.dayKey(), state: &vocabProgress)
+        Vocab.saveProgress(vocabProgress, to: vocabFile)
+        presentFeatureCard(text: "\(picked.word.en)  \(picked.word.phonetic)\n\(picked.word.zh)",
+                           badge: lang <= 1 ? "每日单词 \(picked.pos)/\(picked.total)" : "Word \(picked.pos)/\(picked.total)",
+                           duration: 8.5, priority: 2, now: elapsed())
+        speech.speakPair(en: picked.word.en, zh: picked.word.zh)
+        pendingReminderDemo = "meow"
     }
 
     private func tsundereBadge() -> String { lang <= 1 ? "嘴硬" : "Tsundere" }

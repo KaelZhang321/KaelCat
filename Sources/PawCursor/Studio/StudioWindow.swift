@@ -61,6 +61,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var speechSalary: Bool = true
         var speechQuips: Bool = false
         var speechRate: Int = 1
+        var vocabEnabled: Bool = false
+        var vocabDailyCountIndex: Int = 1
+        var vocabBankIndex: Int = 0
+        var vocabIntervalIndex: Int = 1
+        var vocabPreviewWord: WordItem = WordItem(en: "perseverance", zh: "坚持不懈，毅力", phonetic: "/ˌpɜːsəˈvɪərəns/")
+        var vocabProgressText: String = ""
     }
 
     // Callbacks (closures matching C# events)
@@ -104,6 +110,11 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onSpeechQuipsToggled: (() -> Void)?
     var onSpeechRatePicked: ((Int) -> Void)?
     var onSpeechPreviewRequested: (() -> Void)?
+    var onVocabEnabledToggled: (() -> Void)?
+    var onVocabDailyCountPicked: ((Int) -> Void)?
+    var onVocabBankPicked: ((Int) -> Void)?
+    var onVocabIntervalPicked: ((Int) -> Void)?
+    var onVocabNowRequested: (() -> Void)?
     var onOpenInputMonitoringRequested: (() -> Void)?
     var onStudioLiveTick: ((Double) -> Void)?
     var onLooksChanged: (() -> Void)?
@@ -1145,6 +1156,16 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             if idx >= 0, idx < 3 { onSpeechRatePicked?(idx) }
         case "speechPreview":
             onSpeechPreviewRequested?()
+        case "vocabEnabled":
+            onVocabEnabledToggled?()
+        case "vocabDailyCount":
+            if idx >= 0, idx < Vocab.dailyCountChoices.count { onVocabDailyCountPicked?(idx) }
+        case "vocabBank":
+            if idx >= 0, idx < Vocab.bankNames.count { onVocabBankPicked?(idx) }
+        case "vocabInterval":
+            if idx >= 0, idx < Vocab.intervalChoices.count { onVocabIntervalPicked?(idx) }
+        case "vocabNow":
+            onVocabNowRequested?()
         case "previewDizzy":
             queuedPreviewDemo = "dizzyFaint"
             badge(current.lang <= 1 ? "转圈晕倒" : "Dizzy faint", 3.8)
