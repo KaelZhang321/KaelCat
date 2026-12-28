@@ -402,21 +402,74 @@ extension Cat {
         return Self.blend(coatPaint, muzzle, pale * (isFerret ? 0.59 : 0.39) + breast * pale * (isFerret ? 0.41 : 0.61))
     }
 
+    func birdBeak(_ flat: Bool) {
+        guard let a = animal else { return }
+        let open = Ease.limit(p.mouth)
+        let tip = head + face.project(0, -3.8, 16.25) * headSize
+        if flat {
+            oval(tip + face.up * 0.2, face, 8.2 * headSize, 2.9 * headSize, a.nose * 0.82 * headSize, Self.beakPart)
+            oval(tip - face.up * (0.9 + 1.9 * open), face, 7.3 * headSize, 1.7 * headSize, a.nose * 0.68 * headSize, Self.beakPart)
+        } else {
+            oval(tip + face.up * 0.6, face, 4.7 * headSize, 2.15 * headSize, a.nose * headSize, Self.beakPart)
+            oval(tip - face.up * (1.1 + 2.5 * open), face, 3.65 * headSize, 1.65 * headSize, a.nose * 0.81 * headSize, Self.beakPart)
+        }
+        if open > 0.13 { oval(tip - face.up * (0.48 + open * 1.2), face, 3 * headSize, 1.5 * open, a.nose * 0.73, Self.tonguePart) }
+        if a.ears == .tuft {
+            for n in 0..<3 {
+                let root = head + face.project(Double(n - 1) * 3.1, 15.3, -0.7) * headSize
+                let basis = face.turn(0, -0.46 + p.earL, 0.52 - 0.46 * Double(n))
+                oval(root + basis.up * (2.1 - Double(n) * 0.61), basis, 2.44, a.ear - Double(n) * 1.1, 2.6, Self.skullPart)
+            }
+        }
+    }
+
     func perchBody() {
         furTail()
-        drawSpine()
-        for n in 0..<4 { drawLeg(n) }
+        oval(V.mix(hips, chest, 0.42), body, 16.4, 19.2, 17.4, Self.trunkPart)
+        round(hips, 14.6, Self.trunkPart)
+        round(chest, 15.0, Self.trunkPart)
+        round(V.mix(chest, head, 0.48), 12.8, Self.trunkPart)
+        for side in [-1.0, 1.0] {
+            let root = chest + body.side * (side * 12.2) - body.up * 1.2
+            oval(root - body.nose * 3.5, body.turn(side * 0.18, 0, side * 0.55), 5.6, 14.5, 9.4, Self.trunkPart)
+        }
     }
-    func perchFace() { faceParts() }
+    func perchFace() {
+        faceParts()
+        birdBeak(false)
+    }
+
     func perchMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 { return fur }
     func perchInk(_ q: V, _ id: Int, _ light: Double) -> UInt32 { return velvet(fur, light) }
 
     func duckBody() {
         furTail()
-        drawSpine()
-        for n in 0..<4 { drawLeg(n) }
+        oval(V.mix(hips, chest, 0.42), body.turn(0, -0.12, 0), 21.5, 19.4, 24.5, Self.trunkPart)
+        round(hips, 18.2, Self.trunkPart)
+        round(chest, 16.4, Self.trunkPart)
+        for j in 1...6 {
+            let t = Double(j) / 6.0
+            round(V.mix(chest, head, t), Ease.mix(16.4, 10.2, t), Self.trunkPart)
+        }
+        for side in [-1.0, 1.0] {
+            let root = chest + body.side * (side * 17.2) - body.up * 0.2
+            oval(root - body.nose * 2.2, body.turn(side * 0.16, 0, side * 0.52), 7.4, 15.2, 12.4, Self.trunkPart)
+        }
+        for i in 0..<4 {
+            let s: Double = i % 2 == 0 ? 1 : -1
+            if i >= 2 {
+                let q = paws[i] + body.up * 1.2 - body.side * (s * 1.6) + body.nose * 1.4
+                oval(q, body.turn(s * 0.24, 0, 0), 6.9, 2.4, 9.4, Self.trunkPart)
+            } else {
+                round(V.mix(chest, paws[i], 0.55), 5.2, Self.trunkPart)
+                oval(paws[i], body, 4.6, 3.0, 5.8, Self.trunkPart)
+            }
+        }
     }
-    func duckFace() { faceParts() }
+    func duckFace() {
+        faceParts()
+        birdBeak(true)
+    }
     func duckMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 { return fur }
     func duckTorsoInk(_ q: V) -> UInt32 { return fur }
     func duckLimbInk(_ id: Int, _ q: V) -> UInt32 { return fur }

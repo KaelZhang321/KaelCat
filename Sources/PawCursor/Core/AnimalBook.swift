@@ -111,11 +111,11 @@ enum AnimalBook {
     static let first = mist + 1
     static let count = AnimalBookData.items.count
     /// Catalog entries whose species bodies are ported (gallery shows only these).
-    static let enabledIds: [Int] = Array(first..<80)
+    static let enabledIds: [Int] = Array(first..<89)
     /// Selectable companion count in the gallery (16 base + 44 ported).
     static let companionCount = first + enabledIds.count
     /// Highest companion id + 1 (gaps exist for species not ported yet).
-    static let idCount = 80
+    static let idCount = 89
 
     static func get(_ id: Int) -> Creature? {
         let i = id - first
