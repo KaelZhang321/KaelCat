@@ -483,3 +483,118 @@ extension StudioWindow {
     }
 
 }
+
+// MARK: - Salary calculator & voice settings pages
+extension StudioWindow {
+    private func moneyText(_ value: Double, decimals: Int = 2) -> String {
+        let fmt = NumberFormatter()
+        fmt.numberStyle = .decimal
+        fmt.minimumFractionDigits = decimals
+        fmt.maximumFractionDigits = decimals
+        fmt.groupingSeparator = ","
+        return "¥" + (fmt.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
+    }
+
+    private func payLabel(_ g: CGContext, _ y: CGFloat, _ label: String, width: CGFloat = 96) {
+        write(g, label, Self.r(Self.rx, y, width, 34), 12.5, ink, bold: true, left: true)
+    }
+
+    func salaryPage(_ g: CGContext) {
+        let zh = langIsZh()
+        let cfg = current.salary
+        write(g, zh ? "薪资计算器" : "Salary calculator", Self.r(Self.rx, 134, Self.rw, 24), 15, ink, bold: true, left: true)
+        write(g, zh ? "设置月薪与作息，自动算时薪并在每个整点播报今天已赚" : "Hourly rate from salary & schedule, hourly earnings report",
+              Self.r(Self.rx, 158, Self.rw, 20), 11.5, muted, left: true)
+
+        payLabel(g, 186, zh ? "月薪" : "Salary", width: 74)
+        Self.fillRound(g, Self.r(Self.rx + 74, 184, 333, 38), 11, soft, line, 1)
+        let salaryStr = moneyText(cfg.monthlySalary, decimals: cfg.monthlySalary.truncatingRemainder(dividingBy: 1) == 0 ? 0 : 2)
+        write(g, salaryStr, Self.r(Self.rx + 88, 184, 310, 38), 14.5, accentInk, bold: true, left: true)
+        btn(g, Self.r(Self.rx + 417, 186, 132, 34), zh ? "修改月薪" : "Edit salary", "salaryAmount", 0, on: false)
+
+        payLabel(g, 229, zh ? "上下班" : "Hours", width: 74)
+        btn(g, Self.r(Self.rx + 74, 228, 230, 36),
+            (zh ? "上班：" : "Start ") + SalaryCalculator.formatTime(cfg.startMinute), "salaryStart", 0, on: false, size: 13)
+        btn(g, Self.r(Self.rx + 314, 228, 235, 36),
+            (zh ? "下班：" : "End ") + SalaryCalculator.formatTime(cfg.endMinute), "salaryEnd", 0, on: false, size: 13)
+
+        payLabel(g, 275, zh ? "午休扣减" : "Lunch", width: 96)
+        let lunchLabels = zh ? ["不扣", "扣30分", "扣60分", "扣90分"] : ["None", "-30m", "-60m", "-90m"]
+        bar(g, Self.r(Self.rx + 96, 274, Self.rw - 96, 36), lunchLabels,
+            SalaryCalculator.lunchChoices.firstIndex(of: cfg.lunchMinutes) ?? 0, "salaryLunch", 12)
+
+        payLabel(g, 319, zh ? "每月工作" : "Work days", width: 96)
+        let daysLabels = SalaryCalculator.workDaysChoices.map { d -> String in
+            let num = d.truncatingRemainder(dividingBy: 1) == 0 ? String(Int(d)) : String(format: "%.2f", d)
+            return num + (zh ? "天" : "d")
+        }
+        let dayIdx = SalaryCalculator.workDaysChoices.enumerated().min(by: { abs($0.element - cfg.workDaysPerMonth) < abs($1.element - cfg.workDaysPerMonth) })?.offset ?? 0
+        bar(g, Self.r(Self.rx + 96, 318, Self.rw - 96, 36), daysLabels, dayIdx, "salaryDays", 12.5)
+
+        payLabel(g, 363, zh ? "出勤规则" : "Schedule", width: 96)
+        let schedLabels = zh ? ["双休 周一至五", "单休 周一至六", "每天都上班"] : ["Mon–Fri", "Mon–Sat", "Every day"]
+        bar(g, Self.r(Self.rx + 96, 362, Self.rw - 96, 36), schedLabels,
+            max(0, min(2, cfg.scheduleMode)), "salarySchedule", 12)
+
+        // Highlight card
+        Self.fillRound(g, Self.r(Self.rx, 412, Self.rw, 70), 12, peach, accent, 1)
+        let hourly = SalaryCalculator.hourlyRate(cfg)
+        let now = Date()
+        let cal = Calendar.current
+        let mod = Double((cal.component(.hour, from: now) * 60) + cal.component(.minute, from: now)) + Double(cal.component(.second, from: now)) / 60.0
+        let earned = SalaryCalculator.earnedToday(cfg, minuteOfDay: mod)
+        write(g, (zh ? "时薪  " : "Hourly  ") + moneyText(hourly) + (zh ? " / 小时" : " / hour"),
+              Self.r(Self.rx + 16, 419, Self.rw - 32, 28), 16.5, accentInk, bold: true, left: true)
+        write(g, String(format: "%@ %@ · %@ %.1fh · %@ %@",
+                        zh ? "日薪" : "Daily", moneyText(SalaryCalculator.dailySalary(cfg)),
+                        zh ? "计薪" : "Paid", SalaryCalculator.dailyPaidHours(cfg),
+                        zh ? "此刻已赚" : "Now", moneyText(earned)),
+              Self.r(Self.rx + 16, 450, Self.rw - 32, 24), 11.8, ink, left: true)
+
+        flagW(g, Self.rx, 494, 270, zh ? "整点弹牌播报" : "Hourly bubble", "salaryEnabled", current.salaryEnabled)
+        flagW(g, Self.rx + 281, 494, 268, zh ? "语音播报工资" : "Voice salary", "speechSalary", current.speechSalary)
+
+        btn(g, Self.r(Self.rx, 542, 270, 36), zh ? "立即试算并播报一次" : "Preview & speak now", "salaryTest", 0, on: true, size: 12.5)
+        let testStr = current.salaryTestText.isEmpty ? (zh ? "点左侧按钮立即试算" : "Tap to preview") : current.salaryTestText
+        write(g, testStr, Self.r(Self.rx + 280, 542, 269, 36), 11.5, accentInk, bold: true, left: true)
+
+        write(g, zh ? "说明：整点后第 1 分钟内播报一次；非出勤日或下班时间后不触发。" : "Note: reports once per work-hour on workdays.",
+              Self.r(Self.rx, 584, Self.rw, 20), 11, muted, left: true)
+    }
+
+    func voicePage(_ g: CGContext) {
+        let zh = langIsZh()
+        write(g, zh ? "语言播报设置" : "Voice & speech settings", Self.r(Self.rx, 136, Self.rw, 24), 15, ink, bold: true, left: true)
+        write(g, zh ? "让桌面气泡开口说话，中/英自动匹配系统音色" : "Read bubbles aloud with matching Chinese/English voices",
+              Self.r(Self.rx, 160, Self.rw, 20), 11.5, muted, left: true)
+
+        flagW(g, Self.rx, 200, 270, zh ? "播报语录文字" : "Speak quips", "speechQuips", current.speechQuips)
+        flagW(g, Self.rx + 281, 200, 268, zh ? "语音播报工资" : "Speak salary", "speechSalary", current.speechSalary)
+
+        payLabel(g, 254, zh ? "朗读语速" : "Rate", width: 96)
+        bar(g, Self.r(Self.rx + 96, 250, Self.rw - 96, 36),
+            zh ? ["偏慢", "标准", "稍快"] : ["Slow", "Normal", "Fast"],
+            max(0, min(2, current.speechRate)), "speechRate", 13)
+
+        btn(g, Self.r(Self.rx, 304, 270, 36), zh ? "试听一句工资播报" : "Preview salary speech", "speechPreview", 0, on: false, size: 12.5)
+        write(g, zh ? "立即试听语音音色与语速" : "Hear voice and rate",
+              Self.r(Self.rx + 280, 304, 268, 36), 11.5, muted, left: true)
+
+        Self.fillRound(g, Self.r(Self.rx, 360, Self.rw, 120), 12, soft, line, 1)
+        let lines = zh ? [
+            "播报语录文字：语录气泡出现时自动朗读，中英文自动识别。",
+            "语音播报工资：整点播报和薪资试算时，念出已赚的具体金额。",
+            "使用 macOS 系统本地语音（不联网），不会消耗流量。",
+            "多条朗读会自动排队依次进行，不会互相重叠打断。"
+        ] : [
+            "Speak quips: reads quip bubbles aloud in Chinese or English.",
+            "Speak salary: announces earned amount at hourly & test reports.",
+            "Uses built-in macOS speech voices locally — no network needed.",
+            "Utterances are queued in order and never overlap."
+        ]
+        for (i, line) in lines.enumerated() {
+            write(g, line, Self.r(Self.rx + 14, 374 + CGFloat(i) * 25, Self.rw - 28, 22),
+                  11.8, i == 3 ? muted : ink, left: true)
+        }
+    }
+}

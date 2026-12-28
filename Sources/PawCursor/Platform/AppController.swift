@@ -118,6 +118,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var featureDuration: Double = 0
     private var featurePriority: Int = 0
     private var tsundereEnabled: Bool = true
+    private var salaryEnabled: Bool = false
+    private var salaryConfig = SalaryConfig()
+    private var salaryTestText: String = ""
+    private var speechSalaryEnabled: Bool = true
+    private var speechQuipsEnabled: Bool = false
+    private var speechRateIndex: Int = 1
+    private lazy var speech = SpeechManager()
     private var tsundereTracker = MouseGestureTracker()
     private var lastTsundereAt: Double = -1000
     private var pokeTimes: [Double] = []
@@ -185,6 +192,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var partnerFile: URL { configDir.appendingPathComponent("partners.txt") }
     private var quipFile: URL { configDir.appendingPathComponent("quips.txt") }
     private var reminderFile: URL { configDir.appendingPathComponent("reminders.txt") }
+    private var salaryFile: URL { configDir.appendingPathComponent("salary.json") }
 
     init(testMode: Bool = false, openOnLaunch: Bool = false, startOnDesktop: Bool = false) {
         self.testMode = testMode
@@ -228,6 +236,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         connectPartners()
         loadOptions()
+        salaryConfig = SalaryCalculator.load(from: salaryFile)
+        applySpeechRate()
         applyYarnPace()
         setupStatusItem()
         setupGlobalInput()
@@ -755,6 +765,70 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self, !action.isEmpty else { return }
             self.demo = action
         }
+        studio.onSalaryEnabledToggled = { [weak self] in
+            guard let self else { return }
+            self.salaryEnabled.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onSalaryAmountEditRequested = { [weak self] in
+            guard let self else { return }
+            self.presentSalaryAmountDialog()
+        }
+        studio.onSalaryStartEditRequested = { [weak self] in
+            guard let self else { return }
+            self.presentSalaryTimeDialog(isStart: true)
+        }
+        studio.onSalaryEndEditRequested = { [weak self] in
+            guard let self else { return }
+            self.presentSalaryTimeDialog(isStart: false)
+        }
+        studio.onSalaryLunchPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < SalaryCalculator.lunchChoices.count else { return }
+            self.salaryConfig.lunchMinutes = SalaryCalculator.lunchChoices[idx]
+            SalaryCalculator.save(self.salaryConfig, to: self.salaryFile)
+            self.syncStudio()
+        }
+        studio.onSalaryDaysPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < SalaryCalculator.workDaysChoices.count else { return }
+            self.salaryConfig.workDaysPerMonth = SalaryCalculator.workDaysChoices[idx]
+            SalaryCalculator.save(self.salaryConfig, to: self.salaryFile)
+            self.syncStudio()
+        }
+        studio.onSalarySchedulePicked = { [weak self] idx in
+            guard let self, idx >= 0, idx <= 2 else { return }
+            self.salaryConfig.scheduleMode = idx
+            SalaryCalculator.save(self.salaryConfig, to: self.salaryFile)
+            self.syncStudio()
+        }
+        studio.onSalaryTestRequested = { [weak self] in
+            guard let self else { return }
+            self.runSalaryReport(nowWall: Date().timeIntervalSince1970, testOnly: true)
+        }
+        studio.onSpeechSalaryToggled = { [weak self] in
+            guard let self else { return }
+            self.speechSalaryEnabled.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onSpeechQuipsToggled = { [weak self] in
+            guard let self else { return }
+            self.speechQuipsEnabled.toggle()
+            if !self.speechQuipsEnabled && !self.testMode { self.speech.stopAll() }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onSpeechRatePicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < 3 else { return }
+            self.speechRateIndex = idx
+            self.applySpeechRate()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onSpeechPreviewRequested = { [weak self] in
+            guard let self else { return }
+            self.previewSalarySpeech()
+        }
         studio.onOpenInputMonitoringRequested = { [weak self] in
             guard let self else { return }
             if self.currentKeyPermissionIssue() != 0 {
@@ -883,7 +957,13 @@ private func currentKeyPermissionIssue() -> Int {
             moodEnabled: moodEnabled,
             moodLabel: moodEnabled ? mood.label(lang: lang) : tStr("心情陪伴已关闭", "Mood mode off"),
             keyPermIssue: currentKeyPermissionIssue(),
-            tsundereEnabled: tsundereEnabled
+            tsundereEnabled: tsundereEnabled,
+            salaryEnabled: salaryEnabled,
+            salary: salaryConfig,
+            salaryTestText: salaryTestText,
+            speechSalary: speechSalaryEnabled,
+            speechQuips: speechQuipsEnabled,
+            speechRate: speechRateIndex
         )
     }
 
@@ -992,7 +1072,11 @@ private func currentKeyPermissionIssue() -> Int {
                 reminderEnabled ? "1" : "0",
                 String(reminderIntervalIndex),
                 moodEnabled ? "1" : "0",
-                tsundereEnabled ? "1" : "0"
+                tsundereEnabled ? "1" : "0",
+                salaryEnabled ? "1" : "0",
+                speechSalaryEnabled ? "1" : "0",
+                speechQuipsEnabled ? "1" : "0",
+                String(speechRateIndex)
             ].joined(separator: ",")
             let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
             try Roster.atomicWrite(file: configFile, text: body)
@@ -1042,6 +1126,10 @@ private func currentKeyPermissionIssue() -> Int {
                     if vals.count >= 23, vals[22] >= 0, vals[22] <= 3 { reminderIntervalIndex = vals[22] }
                     if vals.count >= 24 { moodEnabled = vals[23] != 0 }
                     if vals.count >= 25 { tsundereEnabled = vals[24] != 0 }
+                    if vals.count >= 26 { salaryEnabled = vals[25] != 0 }
+                    if vals.count >= 27 { speechSalaryEnabled = vals[26] != 0 }
+                    if vals.count >= 28 { speechQuipsEnabled = vals[27] != 0 }
+                    if vals.count >= 29 { speechRateIndex = max(0, min(2, vals[28])) }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1668,6 +1756,7 @@ private func currentKeyPermissionIssue() -> Int {
         let line = quipQueue.removeLast()
         lastQuip = line
         currentQuip = line
+        if speechQuipsEnabled && !testMode { speech.speak(text: line, interrupt: true) }
         quipStart = now
         lastQuipShownAt = now
         quipTriggeredByReturn = byReturn
@@ -1754,7 +1843,127 @@ private func currentKeyPermissionIssue() -> Int {
         reminderBubble?.hide()
     }
 
-    private func updateSalaryAndVocab(nowWall: Double) {}
+    private func currentMinuteOfDay() -> Double {
+        let c = Calendar.current.dateComponents([.hour, .minute, .second], from: Date())
+        return Double((c.hour ?? 0) * 60 + (c.minute ?? 0)) + Double(c.second ?? 0) / 60.0
+    }
+
+    private func moneyPlain(_ v: Double) -> String { String(format: "%.2f", v) }
+
+    private func applySpeechRate() {
+        guard !testMode else { return }
+        speech.rateScale = [0.85, 1.0, 1.15][max(0, min(2, speechRateIndex))]
+    }
+
+    private func speakSalaryAmount(earned: Double, interrupt: Bool = true) {
+        guard !testMode, speechSalaryEnabled else { return }
+        let zh = lang <= 1
+        let text = zh
+            ? "截止现在，你今天已经赚了 \(moneyPlain(earned)) 元。"
+            : String(format: "So far today, you have earned %.2f RMB.", earned)
+        speech.speak(text: text, lang: zh ? "zh-CN" : "en-US", interrupt: interrupt)
+    }
+
+    private func runSalaryReport(nowWall: Double, testOnly: Bool) {
+        let mod = currentMinuteOfDay()
+        let earned = SalaryCalculator.earnedToday(salaryConfig, minuteOfDay: mod)
+        let hourly = SalaryCalculator.hourlyRate(salaryConfig)
+        salaryTestText = lang <= 1 ? "此刻已赚 ¥\(moneyPlain(earned))" : "Earned ¥\(moneyPlain(earned))"
+        let zh = lang <= 1
+        let card = zh
+            ? String(format: "今天已赚 ¥%@（时薪 ¥%@/小时）", moneyPlain(earned), moneyPlain(hourly))
+            : String(format: "Earned today: ¥%@ (¥%@/hr)", moneyPlain(earned), moneyPlain(hourly))
+        if testOnly {
+            studio.queuedPreviewDemo = "purr360"
+            demo = "purr360"
+            presentFeatureCard(text: card, badge: zh ? "薪资试算" : "Pay preview", duration: 8.0, priority: 3, now: elapsed())
+        } else {
+            presentFeatureCard(text: card, badge: zh ? "薪资播报" : "Pay report", duration: 8.0, priority: 3, now: elapsed())
+            pendingReminderDemo = "purr360"
+        }
+        speakSalaryAmount(earned: earned)
+    }
+
+    private func previewSalarySpeech() {
+        guard !testMode else { return }
+        let earned = SalaryCalculator.earnedToday(salaryConfig, minuteOfDay: currentMinuteOfDay())
+        let hourly = SalaryCalculator.hourlyRate(salaryConfig)
+        let zh = lang <= 1
+        let text = zh
+            ? String(format: "按当前设置，你的时薪是 %.1f 元，今天到现在已经赚了 %.1f 元。", hourly, earned)
+            : String(format: "Your hourly rate is %.1f yuan, and you have earned %.1f yuan so far today.", hourly, earned)
+        speech.speak(text: text, lang: zh ? "zh-CN" : "en-US", interrupt: true)
+    }
+
+    private func presentSalaryAmountDialog() {
+        guard !testMode else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = lang <= 1 ? "设置税前月薪" : "Monthly Salary"
+        alert.informativeText = lang <= 1 ? "输入税前月薪（元），用于计算时薪与累计已赚。" : "Enter monthly salary before tax."
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 240, height: 26))
+        field.stringValue = salaryConfig.monthlySalary.truncatingRemainder(dividingBy: 1) == 0
+            ? String(Int(salaryConfig.monthlySalary))
+            : String(format: "%.2f", salaryConfig.monthlySalary)
+        field.placeholderString = "20000"
+        alert.accessoryView = field
+        alert.addButton(withTitle: lang <= 1 ? "确定" : "OK")
+        alert.addButton(withTitle: lang <= 1 ? "取消" : "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let cleaned = field.stringValue.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "¥", with: "")
+        guard let v = Double(cleaned.trimmingCharacters(in: .whitespaces)), v > 0, v <= 10_000_000 else {
+            let warn = NSAlert()
+            warn.messageText = lang <= 1 ? "请输入有效的月薪金额" : "Invalid salary"
+            warn.informativeText = lang <= 1 ? "支持 0 到 10,000,000 之间的数字。" : "Enter a number between 0 and 10,000,000."
+            warn.runModal()
+            return
+        }
+        salaryConfig.monthlySalary = v
+        salaryTestText = ""
+        SalaryCalculator.save(salaryConfig, to: salaryFile)
+        syncStudio()
+    }
+
+    private func presentSalaryTimeDialog(isStart: Bool) {
+        guard !testMode else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        let initial = isStart ? salaryConfig.startMinute : salaryConfig.endMinute
+        let alert = NSAlert()
+        alert.messageText = lang <= 1 ? (isStart ? "设置上班时间" : "设置下班时间") : (isStart ? "Work start time" : "Work end time")
+        alert.informativeText = lang <= 1 ? "当前设置：" + SalaryCalculator.formatTime(initial) : SalaryCalculator.formatTime(initial)
+        let picker = NSDatePicker(frame: NSRect(x: 0, y: 0, width: 180, height: 30))
+        picker.datePickerElements = [.hourMinute]
+        picker.datePickerStyle = .textFieldAndStepper
+        let comps = DateComponents(calendar: Calendar.current, year: 2026, month: 1, day: 1, hour: initial / 60, minute: initial % 60)
+        picker.dateValue = Calendar.current.date(from: comps) ?? Date()
+        alert.accessoryView = picker
+        alert.addButton(withTitle: lang <= 1 ? "确定" : "OK")
+        alert.addButton(withTitle: lang <= 1 ? "取消" : "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let dc = Calendar.current.dateComponents([.hour, .minute], from: picker.dateValue)
+        let minute = (dc.hour ?? 0) * 60 + (dc.minute ?? 0)
+        var next = salaryConfig
+        if isStart { next.startMinute = minute } else { next.endMinute = minute }
+        if SalaryCalculator.workSpanMinutes(next) < 30 {
+            let warn = NSAlert()
+            warn.messageText = lang <= 1 ? "上下班时间跨度太短" : "Invalid time span"
+            warn.informativeText = lang <= 1 ? "上下班之间至少间隔 30 分钟，也支持跨午夜班次。" : "Work span must be at least 30 minutes."
+            warn.runModal()
+            return
+        }
+        salaryConfig = next
+        salaryTestText = ""
+        SalaryCalculator.save(salaryConfig, to: salaryFile)
+        syncStudio()
+    }
+
+    private func updateSalaryAndVocab(nowWall: Double) {
+        guard !testMode, salaryEnabled else { return }
+        guard SalaryCalculator.reportDue(nowWall: nowWall, cfg: salaryConfig) else { return }
+        salaryConfig.lastReportKey = SalaryCalculator.hourKey(nowWall: nowWall)
+        SalaryCalculator.save(salaryConfig, to: salaryFile)
+        runSalaryReport(nowWall: nowWall, testOnly: false)
+    }
 
     private func tsundereBadge() -> String { lang <= 1 ? "嘴硬" : "Tsundere" }
 
@@ -2261,7 +2470,15 @@ private func currentKeyPermissionIssue() -> Int {
                 if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
                    let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
                     try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-pointer-yarn.png"))
+                    for (tabIdx, name) in [(2, "studio-actions"), (4, "studio-salary"), (5, "studio-voice"), (6, "studio-settings")] {
+                    st.dispatch("tab", tabIdx)
+                    st.frame(scale: 1.0, darkMode: false)
+                    if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
+                       let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+                    }
                 }
+            }
                 // Close-up of volumetric 2.5D yarn balls at small/medium/large animal scales for visual QA.
                 for (name, bscale, rdraw) in [("small", CGFloat(0.70/1.16), CGFloat(22.0)), ("mid", CGFloat(1.0), CGFloat(36.0)), ("large", CGFloat(1.54/1.16), CGFloat(48.0))] {
                     let qb = PixelBuffer(width: 320, height: 320)

@@ -139,7 +139,7 @@ enum StudioAndMotionChecks {
 
         // A. Reproduce & hammer user scenario: switch family/mode -> page/tab 3 -> click next page (mouse + dispatch).
         for fam in [0, 1, 2, 3] {
-            for tab in [0, 1, 2, 3, 4] {
+            for tab in [0, 1, 2, 3, 4, 5, 6] {
                 for round in 0..<3 {
                     st.selectFamily(fam)
                     st.activeTab = tab
@@ -218,7 +218,7 @@ enum StudioAndMotionChecks {
             if step % 30 == 15 {
                 _ = st.frame(scale: 1.0, darkMode: step % 60 == 15)
             }
-            if st.page < 0 || st.page > 20 || st.family != 0 || st.selection.kind != Partner.cat || st.activeTab < 0 || st.activeTab > 4 {
+            if st.page < 0 || st.page > 20 || st.family != 0 || st.selection.kind != Partner.cat || st.activeTab < 0 || st.activeTab > 6 {
                 throw MotionChecks.CheckError(message: "Studio state escaped valid bounds at step \(step): family=\(st.family) tab=\(st.activeTab) page=\(st.page)")
             }
         }
@@ -677,7 +677,7 @@ enum StudioAndMotionChecks {
         if pickedPreset != 1 || pickedTrig != 2 || pickedCd != 3 {
             throw MotionChecks.CheckError(message: "Quip preset/trigger/cooldown callbacks failed")
         }
-        st.dispatch("tab", 4)
+        st.dispatch("tab", 6)
         _ = st.frame(scale: 1.0, darkMode: false)
         if st.zones.contains(where: { $0.tag == "editQuips" || $0.tag == "quips" }) {
             throw MotionChecks.CheckError(message: "Legacy quip controls should live only on Companion tab")
@@ -812,6 +812,7 @@ enum StudioAndMotionChecks {
 
     static func verify() throws {
         try verifyPlayfulInteractions()
+        try verifySalaryAndSpeech()
         try verifySpeciesMotion()
         print("PASS: species motion parity sweep (all gallery animals, 16+ actions, swipes, PandaMotion)")
         fflush(stdout)
@@ -965,4 +966,118 @@ enum StudioAndMotionChecks {
             throw MotionChecks.CheckError(message: "previewDizzy did not request desktop dizzyFaint demo")
         }
     }
+
+    private static func verifySalaryAndSpeech() throws {
+        func expect(_ cond: Bool, _ msg: String) throws {
+            if !cond { throw MotionChecks.CheckError(message: msg) }
+        }
+        // Hourly rate: 21750 / 22 days / 8 paid hours = 123.579545...
+        var cfg = SalaryConfig(monthlySalary: 21750, startMinute: 9 * 60, endMinute: 18 * 60,
+                               workDaysPerMonth: 22, lunchMinutes: 60, scheduleMode: 0)
+        try expect(abs(SalaryCalculator.hourlyRate(cfg) - (21750.0 / 22.0 / 8.0)) < 0.001, "salary hourly rate mismatch")
+        try expect(SalaryCalculator.dailyPaidMinutes(cfg) == 8 * 60, "daily paid minutes should be 480")
+        // Overnight shift 21:00 -> 05:00 = 8 hours, lunch 0 => 960/day
+        cfg.lunchMinutes = 0
+        cfg.startMinute = 21 * 60; cfg.endMinute = 5 * 60
+        try expect(SalaryCalculator.workSpanMinutes(cfg) == 8 * 60, "overnight work span should be 8h")
+        // Schedule rules: weekday 1=Sun, 2=Mon, 6=Fri, 7=Sat
+        try expect(SalaryCalculator.isWorkday(weekday: 2, scheduleMode: 0), "Mon should be workday in double rest")
+        try expect(!SalaryCalculator.isWorkday(weekday: 7, scheduleMode: 0), "Sat should be off in double rest")
+        try expect(SalaryCalculator.isWorkday(weekday: 7, scheduleMode: 1), "Sat should be workday in single rest")
+        try expect(!SalaryCalculator.isWorkday(weekday: 1, scheduleMode: 1), "Sun should be off in single rest")
+        try expect(SalaryCalculator.isWorkday(weekday: 1, scheduleMode: 2), "Sun should be workday in every-day mode")
+
+        // earnedToday: before start 0, at end full daily salary, monotonic, lunch deduction applied
+        cfg = SalaryConfig(monthlySalary: 20000, startMinute: 540, endMinute: 1080, workDaysPerMonth: 20, lunchMinutes: 60)
+        try expect(SalaryCalculator.earnedToday(cfg, minuteOfDay: 500) == 0, "earned before work should be 0")
+        try expect(abs(SalaryCalculator.earnedToday(cfg, minuteOfDay: 1080) - 1000.0) < 0.001, "earned at end should equal full day pay")
+        var prev = -1.0
+        for m in stride(from: 540, through: 1080, by: 15) {
+            let e = SalaryCalculator.earnedToday(cfg, minuteOfDay: Double(m))
+            try expect(e >= prev - 0.0001, "earnedToday must be monotonically non-decreasing")
+            prev = e
+        }
+
+        // reportDue on a known Wednesday 2026-12-30 (weekday 4): use UTC calendar for deterministic components
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let baseDate = cal.date(from: DateComponents(timeZone: TimeZone(identifier: "UTC"), year: 2026, month: 12, day: 30, hour: 10, minute: 0, second: 12))!
+        let dueWall = baseDate.timeIntervalSince1970
+        cfg = SalaryConfig(monthlySalary: 20000, startMinute: 540, endMinute: 1080, workDaysPerMonth: 21.75, lunchMinutes: 0, scheduleMode: 0)
+        try expect(SalaryCalculator.reportDue(nowWall: dueWall, cfg: cfg, calendar: cal), "10:00:12 on Wed within hours should be due")
+        var reportedCfg = cfg
+        reportedCfg.lastReportKey = SalaryCalculator.hourKey(nowWall: dueWall, calendar: cal)
+        try expect(!SalaryCalculator.reportDue(nowWall: dueWall, cfg: reportedCfg, calendar: cal), "same hour must not report twice")
+        let offMinute = baseDate.timeIntervalSince1970 + 125 // 10:02
+        try expect(!SalaryCalculator.reportDue(nowWall: offMinute, cfg: cfg, calendar: cal), "10:02 must not report")
+        let weekend = cal.date(from: DateComponents(timeZone: TimeZone(identifier: "UTC"), year: 2027, month: 1, day: 2, hour: 10, minute: 0, second: 5))!.timeIntervalSince1970 // Sat
+        try expect(!SalaryCalculator.reportDue(nowWall: weekend, cfg: cfg, calendar: cal), "Saturday must not report in Mon-Fri schedule")
+        // Salary JSON persistence round trip
+        let tmpURL = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pc-salary-test-\(UUID().uuidString).json")
+        SalaryCalculator.save(cfg, to: tmpURL)
+        let loaded = SalaryCalculator.load(from: tmpURL)
+        try? FileManager.default.removeItem(at: tmpURL)
+        try expect(loaded == cfg, "salary config JSON round-trip mismatch")
+
+        // Speech language detection
+        try expect(SpeechManager.languageForText("今天也要加油呀") == "zh-CN", "Chinese text should detect zh-CN")
+        try expect(SpeechManager.languageForText("Perseverance") == "en-US", "English word should detect en-US")
+
+        // Studio 7 tabs + salary page + voice page zones & callbacks
+        try expect(StudioWindow.tabCount == 7, "tabCount must be 7")
+        let st = StudioWindow()
+        var stState = StudioWindow.State()
+        st.syncState(stState)
+        st.beginDraft(stState)
+        st.dpi = 1.0
+        st.dispatch("tab", 4)
+        try expect(st.activeTab == 4, "dispatch tab 4 should activate salary page")
+        _ = st.frame(scale: 1.0, darkMode: false)
+        let salaryTags = Set(st.zones.map { $0.tag })
+        for tag in ["salaryAmount", "salaryStart", "salaryEnd", "salaryLunch", "salaryDays", "salarySchedule", "salaryEnabled", "salaryTest", "speechSalary"] {
+            try expect(salaryTags.contains(tag), "salary page missing zone \(tag)")
+        }
+        var lunchGot = -1, daysGot = -1, schedGot = -1
+        st.onSalaryLunchPicked = { lunchGot = $0 }
+        st.onSalaryDaysPicked = { daysGot = $0 }
+        st.onSalarySchedulePicked = { schedGot = $0 }
+        st.dispatch("salaryLunch", 2)
+        st.dispatch("salaryDays", 3)
+        st.dispatch("salarySchedule", 1)
+        try expect(lunchGot == 2 && daysGot == 3 && schedGot == 1, "salary bar dispatch callbacks mismatch")
+        st.dispatch("salaryLunch", 99)
+        try expect(lunchGot == 2, "out-of-range salaryLunch must be ignored")
+
+        st.dispatch("tab", 5)
+        try expect(st.activeTab == 5, "dispatch tab 5 should activate voice page")
+        _ = st.frame(scale: 1.0, darkMode: false)
+        let voiceTags = Set(st.zones.map { $0.tag })
+        for tag in ["speechQuips", "speechSalary", "speechRate", "speechPreview"] {
+            try expect(voiceTags.contains(tag), "voice page missing zone \(tag)")
+        }
+        var rateGot = -1
+        st.onSpeechRatePicked = { rateGot = $0 }
+        st.dispatch("speechRate", 2)
+        try expect(rateGot == 2, "speechRate dispatch mismatch")
+        st.dispatch("audio", 0)
+        try expect(st.activeTab == 6, "audio shortcut should jump to settings tab 6")
+
+        // Check new pages' clickable zones don't overlap each other
+        for tabIdx in [4, 5] {
+            st.dispatch("tab", tabIdx)
+            _ = st.frame(scale: 1.0, darkMode: false)
+            let rightZones = st.zones.filter { $0.rect.minX >= 405 }
+            let zs = rightZones.map { $0.rect }
+            for i in 0..<zs.count {
+                for j in (i + 1)..<zs.count {
+                    let inter = zs[i].intersection(zs[j])
+                    if !inter.isNull && inter.width > 0.5 && inter.height > 0.5 {
+                        // addZone for flagW or btn — overlapping clickable zones indicate a layout bug
+                        throw MotionChecks.CheckError(message: "overlapping zones on tab \(tabIdx): \(rightZones[i].tag)[\(rightZones[i].index)] \(rightZones[i].rect) vs \(rightZones[j].tag)[\(rightZones[j].index)] \(rightZones[j].rect)")
+                    }
+                }
+            }
+        }
+    }
+
 }

@@ -55,6 +55,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var moodLabel: String = ""
         var keyPermIssue: Int = 0 // 0 ok, 1 not granted, 2 granted but monitor inactive (stale entry after re-sign)
         var tsundereEnabled: Bool = true
+        var salaryEnabled: Bool = false
+        var salary: SalaryConfig = SalaryConfig()
+        var salaryTestText: String = ""
+        var speechSalary: Bool = true
+        var speechQuips: Bool = false
+        var speechRate: Int = 1
     }
 
     // Callbacks (closures matching C# events)
@@ -86,6 +92,18 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onMoodToggled: (() -> Void)?
     var onTsundereToggled: (() -> Void)?
     var onDesktopDemoRequested: ((String) -> Void)?
+    var onSalaryEnabledToggled: (() -> Void)?
+    var onSalaryAmountEditRequested: (() -> Void)?
+    var onSalaryStartEditRequested: (() -> Void)?
+    var onSalaryEndEditRequested: (() -> Void)?
+    var onSalaryLunchPicked: ((Int) -> Void)?
+    var onSalaryDaysPicked: ((Int) -> Void)?
+    var onSalarySchedulePicked: ((Int) -> Void)?
+    var onSalaryTestRequested: (() -> Void)?
+    var onSpeechSalaryToggled: (() -> Void)?
+    var onSpeechQuipsToggled: (() -> Void)?
+    var onSpeechRatePicked: ((Int) -> Void)?
+    var onSpeechPreviewRequested: (() -> Void)?
     var onOpenInputMonitoringRequested: (() -> Void)?
     var onStudioLiveTick: ((Double) -> Void)?
     var onLooksChanged: (() -> Void)?
@@ -173,7 +191,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
     var dpi: CGFloat = 1.0
     var dark: Bool = false
-    static let tabCount = 5
+    static let tabCount = 7
     var activeTab: Int = 0 // 0 = Partners, 1 = Cursor, 2 = Actions, 3 = Companion, 4 = Settings
     var hoverTag: String = ""
     var hoverIndex: Int = -1
@@ -916,7 +934,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "stage", "none":
             return
         case "audio":
-            activeTab = 4
+            activeTab = 6
             invalidate()
         case "apply":
             confirm()
@@ -1103,6 +1121,30 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             onQuipCooldownPicked?(idx)
         case "tsundere":
             onTsundereToggled?()
+        case "salaryEnabled":
+            onSalaryEnabledToggled?()
+        case "salaryAmount":
+            onSalaryAmountEditRequested?()
+        case "salaryStart":
+            onSalaryStartEditRequested?()
+        case "salaryEnd":
+            onSalaryEndEditRequested?()
+        case "salaryLunch":
+            if idx >= 0, idx < SalaryCalculator.lunchChoices.count { onSalaryLunchPicked?(idx) }
+        case "salaryDays":
+            if idx >= 0, idx < SalaryCalculator.workDaysChoices.count { onSalaryDaysPicked?(idx) }
+        case "salarySchedule":
+            if idx >= 0, idx <= 2 { onSalarySchedulePicked?(idx) }
+        case "salaryTest":
+            onSalaryTestRequested?()
+        case "speechSalary":
+            onSpeechSalaryToggled?()
+        case "speechQuips":
+            onSpeechQuipsToggled?()
+        case "speechRate":
+            if idx >= 0, idx < 3 { onSpeechRatePicked?(idx) }
+        case "speechPreview":
+            onSpeechPreviewRequested?()
         case "previewDizzy":
             queuedPreviewDemo = "dizzyFaint"
             badge(current.lang <= 1 ? "转圈晕倒" : "Dizzy faint", 3.8)
