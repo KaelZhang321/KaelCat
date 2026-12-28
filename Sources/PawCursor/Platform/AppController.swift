@@ -86,6 +86,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var typingDistance: Int = 2
     private var reduceMotion: Bool = false
     private var bodyOutline: Bool = true
+    private var smartSpace: Bool = false
+    private var keepOutRects: [CGRect] = []
+    private var keepOutScanAt: Double = -10
     private var quipLines: [String] = Quips.defaultLines
     private var quipQueue: [String] = []
     private var currentQuip: String? = nil
@@ -403,6 +406,40 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return since >= 0 && since <= AppController.typingLingerSeconds
     }
 
+    private func currentWorkArea(_ pt: CGPoint) -> CGRect {
+        return GlobalInput.workAreaTopLeft(forTopLeft: pt)
+    }
+
+    /// Scans on-screen floating overlays (menus, notifications, HUD panels) as keep-out zones.
+    /// Uses CGWindowList bounds metadata only — no screen capture or recording permission needed.
+    private func refreshKeepOut(now: Double, pointer: CGPoint) {
+        if testMode { keepOutRects = []; return }
+        if now - keepOutScanAt < 0.5 { return }
+        keepOutScanAt = now
+        let myPid = Int(ProcessInfo.processInfo.processIdentifier)
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] else {
+            keepOutRects = []
+            return
+        }
+        var out: [CGRect] = []
+        for info in list {
+            if let pid = info[kCGWindowOwnerPID as String] as? Int, pid == myPid { continue }
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
+            if alpha < 0.2 { continue }
+            guard let b = info[kCGWindowBounds as String] as? [String: Any],
+                  let x = b["X"] as? Double, let y = b["Y"] as? Double,
+                  let w = b["Width"] as? Double, let h = b["Height"] as? Double else { continue }
+            // Floating popovers, notification banners, toolbars (not full app documents).
+            let isFloating = (layer != 0 && w < 1400 && h < 420) || (layer == 0 && w < 520 && h < 160)
+            if !isFloating || w < 24 || h < 16 { continue }
+            let rect = CGRect(x: x - 8, y: y - 8, width: w + 16, height: h + 16)
+            if rect.width > 1800 || rect.height > 1200 { continue }
+            if hypot(rect.midX - pointer.x, rect.midY - pointer.y) < 700 { out.append(rect) }
+        }
+        keepOutRects = out
+    }
+
     private func typingDistanceOffset() -> Double {
         let d = max(0, min(2, typingDistance))
         return AppController.typingDistances[d]
@@ -438,7 +475,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func typingAdjusted(_ input: FrameSample, dt: Double) -> FrameSample {
         guard isTypingMode(now: input.time) else { return input }
         var adjusted = input
-        adjusted.pointer = AppController.typingAnchor(for: input.pointer, distance: typingDistanceOffset())
+        refreshKeepOut(now: input.time, pointer: input.pointer)
+        let base = AppController.typingAnchor(for: input.pointer, distance: typingDistanceOffset())
+        if smartSpace {
+            adjusted.pointer = SmartSpace.bestAnchor(pointer: input.pointer, workArea: currentWorkArea(input.pointer),
+                                                     keepOut: keepOutRects, preferredDistance: CGFloat(typingDistanceOffset()))
+        } else {
+            adjusted.pointer = base
+        }
         if !reduceMotion, let play = nextTypingSelfPlay(dt: dt) {
             adjusted.demo = play
         }
@@ -541,6 +585,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onSmartSpaceToggled = { [weak self] in
+            guard let self else { return }
+            self.smartSpace.toggle()
+            if !self.smartSpace { self.keepOutRects = [] }
+            self.saveOptions()
+            self.syncStudio()
+        }
         studio.onBodyOutlineToggled = { [weak self] in
             guard let self else { return }
             self.bodyOutline.toggle()
@@ -630,7 +681,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             typingCompanion: typingCompanion,
             typingDistance: typingDistance,
             reduceMotion: reduceMotion,
-            bodyOutline: bodyOutline
+            bodyOutline: bodyOutline,
+            smartSpace: smartSpace
         )
     }
 
@@ -762,6 +814,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if vals.count >= 12, vals[11] >= 0, vals[11] <= 2 { typingDistance = vals[11] }
                     if vals.count >= 13 { reduceMotion = vals[12] != 0 }
                     if vals.count >= 14 { bodyOutline = vals[13] != 0 }
+                    if vals.count >= 15 { smartSpace = vals[14] != 0 }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1608,6 +1661,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
             print("PASS: 6 procedural CursorToys + 5-locale StudioWindow snapshots (light/dark, 1.0x-2.0x DPI) in \(ms) ms")
+            let probeArea = CGRect(x: 0, y: 0, width: 1440, height: 900)
+            let probePtr = CGPoint(x: 700, y: 500)
+            let clear = SmartSpace.bestAnchor(pointer: probePtr, workArea: probeArea, keepOut: [], preferredDistance: 88)
+            let blockedBox = SmartSpace.footprint(at: clear).insetBy(dx: -4, dy: -4)
+            let blocker = CGRect(x: blockedBox.minX - 6, y: blockedBox.minY - 6, width: blockedBox.width + 12, height: blockedBox.height + 12)
+            let moved = SmartSpace.bestAnchor(pointer: probePtr, workArea: probeArea, keepOut: [blocker], preferredDistance: 88)
+            precondition(moved != clear && !SmartSpace.footprint(at: moved).intersects(blocker), "SmartSpace failed to dodge a keep-out banner")
+            precondition(moved.y < probePtr.y - 20, "SmartSpace dropped anchor below the cursor line")
             print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")
             print("PASS: random quips — 100 built-in lines, one phrase per Return, file round-trip, empty list restores defaults")
             return 0

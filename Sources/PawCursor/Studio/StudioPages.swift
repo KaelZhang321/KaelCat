@@ -324,6 +324,7 @@ extension StudioWindow {
         flagW(g, Self.rx, 282, 270, ql.toggle, "quips", current.quipsEnabled)
         flagW(g, Self.rx + 281, 282, 268, words.privacy, "captureHide", current.hideFromCapture)
         flagW(g, Self.rx, 326, 270, t("身体描边", "Body outline"), "bodyOutline", current.bodyOutline)
+        flagW(g, Self.rx + 281, 326, 268, t("智能避让", "Smart space"), "smartSpace", current.smartSpace)
         let editRow = Self.r(Self.rx, 372, Self.rw, 38)
         let editHover = isHover("editQuips", 0)
         Self.fillRound(g, editRow, 11, editHover ? peach : soft, editHover ? accent : line, 1)

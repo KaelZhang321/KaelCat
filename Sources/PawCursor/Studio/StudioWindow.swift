@@ -41,6 +41,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var typingDistance: Int = 2
         var reduceMotion: Bool = false
         var bodyOutline: Bool = true
+        var smartSpace: Bool = false
     }
 
     // Callbacks (closures matching C# events)
@@ -64,6 +65,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onTypingDistancePicked: ((Int) -> Void)?
     var onReduceMotionToggled: (() -> Void)?
     var onBodyOutlineToggled: (() -> Void)?
+    var onSmartSpaceToggled: (() -> Void)?
     var onCaptureHideToggled: (() -> Void)?
     var onLangPicked: ((Int) -> Void)?
     var onPauseToggled: (() -> Void)?
@@ -948,6 +950,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             }
         case "cursorImport":
             onCustomCursorRequested?()
+        case "smartSpace":
+            onSmartSpaceToggled?()
         case "bodyOutline":
             onBodyOutlineToggled?()
         case "typingCompanion":
