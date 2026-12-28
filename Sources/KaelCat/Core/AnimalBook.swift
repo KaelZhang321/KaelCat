@@ -114,9 +114,9 @@ enum AnimalBook {
     /// External IDs of ported catalog species (original offsets 0..<43 and 47..<73).
     static let enabledIds: [Int] = Array(first..<59) + Array(63..<89)
     /// Selectable companion count in the gallery (16 base + 44 ported).
-    /// All selectable companion ids in gallery order (base cats first, then ported species).
-    static let galleryIds: [Int] = Array(0..<first) + enabledIds
-    static let companionCount = first + enabledIds.count
+    /// All selectable companion ids in gallery order (base cats first, then ported species, then original fox recipes).
+    static let galleryIds: [Int] = Array(0..<first) + enabledIds + ExtraAnimalRecipes.ids
+    static let companionCount = galleryIds.count
 
     struct CompanionGroup {
         let code: String
@@ -152,10 +152,11 @@ enum AnimalBook {
             return CompanionGroup(code: code, zh: t.0, en: t.1, ids: map[code] ?? [])
         }
     }()
-    /// Highest companion id + 1 (gaps exist for species not ported yet).
-    static let idCount = 89
+    /// Highest companion id + 1 (gaps exist for removed species slots 59...62).
+    static let idCount = 92
 
     static func get(_ id: Int) -> Creature? {
+        if let extra = ExtraAnimalRecipes.speciesByID[id] { return extra }
         let o = id - first
         guard o >= 0 && o < 73 && !(o >= 43 && o <= 46) else { return nil }
         let k = o < 43 ? o : o - 4
@@ -163,7 +164,7 @@ enum AnimalBook {
     }
 
     static func isEnabled(_ id: Int) -> Bool {
-        return id >= 0 && id < first || enabledIds.contains(id)
+        return (id >= 0 && id < first) || enabledIds.contains(id) || ExtraAnimalRecipes.speciesByID[id] != nil
     }
 
     static func rig(_ id: Int) -> Int {
@@ -171,6 +172,7 @@ enum AnimalBook {
     }
 
     static func scale(_ id: Int) -> Double {
+        if ExtraAnimalRecipes.speciesByID[id] != nil { return ExtraAnimalRecipes.scale(id) }
         guard let a = get(id) else { return 1 }
         if let h = a.ham { return h.ratio }
         switch a.kind {

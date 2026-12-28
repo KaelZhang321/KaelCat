@@ -15,7 +15,11 @@ extension Cat {
 
     func startLook(_ id: Int) {
         Outfits.ensureSize()
-        look = id >= 0 && id < Outfits.saved.count ? Outfits.saved[id] : PetLook.original(id)
+        if let overrideLook = lookOverride {
+            look = overrideLook
+        } else {
+            look = id >= 0 && id < Outfits.saved.count ? Outfits.saved[id] : PetLook.original(id)
+        }
         tintBlush = look.isBlush(id)
         overlayPaint = look.colour(id, 8)
         bellyPaint = look.colour(id, 1)

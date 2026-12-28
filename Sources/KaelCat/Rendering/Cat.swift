@@ -116,6 +116,8 @@ final class Cat {
     static let nosePinkPart = 60, whiskerPart = 61, buttonFootPart = 62, seedPart = 63, seedLinePart = 64
     var animal: Creature?
     var look = PetLook()
+    /// Studio draft preview override; nil for desktop cat and gallery thumbnails.
+    var lookOverride: PetLook? = nil
     var bellyPaint: UInt32 = 0, patternPaint: UInt32 = 0, footPaint: UInt32 = 0, tipPaint: UInt32 = 0
     var hatPaint: UInt32 = 0, neckPaint: UInt32 = 0, overlayPaint: UInt32 = 0
     var originalSkin = true, tintBlush = false

@@ -257,34 +257,44 @@ extension StudioWindow {
         // Page header
         write(g, t("设置", "Settings"), Self.r(Self.rx, 132, Self.rw - 180, 30), 16, ink, bold: true, left: true)
         btn(g, Self.r(Self.rx + 389, 132, 160, 32), book.muted ? words.soundOn : words.muteAll, "mute", 0, on: book.muted, size: 12)
-        write(g, t("声音、桌面交互、打字陪伴与界面语言偏好", "Audio, desktop behavior, typing companion & language"),
-              Self.r(Self.rx, 160, Self.rw, 20), 11.5, muted, left: true)
+        write(g, t("声音、桌面交互、打字陪伴、更新与语言偏好", "Audio, behavior, typing companion, updates & language"),
+              Self.r(Self.rx, 158, Self.rw, 20), 11.5, muted, left: true)
 
-        // Group 1: audio card (background card wraps controls without changing hit rects)
-        Self.fillRound(g, Self.r(Self.rx - 8, 186, Self.rw + 16, 88), 14, soft, line, 1)
+        // Group 1: audio card
+        Self.fillRound(g, Self.r(Self.rx - 8, 182, Self.rw + 16, 80), 14, soft, line, 1)
         write(g, t("伙伴音量", "Companion volume") + "  ·  " + t("动物", "Animals"),
-              Self.r(Self.rx + 8, 194, Self.rw - 16, 22), 12.5, ink, bold: true, left: true)
-        bar(g, Self.r(Self.rx, 220, Self.rw, 40), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12.5)
-        write(g, words.soundTip, Self.r(Self.rx, 278, Self.rw, 20), 11, muted, left: true)
+              Self.r(Self.rx + 8, 188, Self.rw - 16, 20), 12.5, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx, 210, Self.rw, 34), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12)
+        write(g, words.soundTip, Self.r(Self.rx, 246, Self.rw, 18), 10.5, muted, left: true)
 
         // Group 2: desktop behavior card
-        Self.fillRound(g, Self.r(Self.rx - 8, 306, Self.rw + 16, 148), 14, soft, line, 1)
-        flagW(g, Self.rx, 314, 268, t("打字陪伴", "Typing companion"), "typingCompanion", current.typingCompanion)
-        flagW(g, Self.rx + 281, 314, 268, t("减少动态", "Reduce motion"), "reduceMotion", current.reduceMotion)
-        flagW(g, Self.rx, 358, 268, t("身体描边", "Body outline"), "bodyOutline", current.bodyOutline)
-        flagW(g, Self.rx + 281, 358, 268, t("智能避让", "Smart space"), "smartSpace", current.smartSpace)
-        flagW(g, Self.rx, 402, 268, words.privacy, "captureHide", current.hideFromCapture)
-        write(g, t("语录与提醒在「陪伴」页", "Quips & reminders in Care tab"),
-              Self.r(Self.rx + 281, 402, 268, 40), 11.5, muted, left: true)
+        Self.fillRound(g, Self.r(Self.rx - 8, 268, Self.rw + 16, 136), 14, soft, line, 1)
+        flagW(g, Self.rx, 272, 270, t("打字陪伴", "Typing companion"), "typingCompanion", current.typingCompanion)
+        flagW(g, Self.rx + 281, 272, 268, t("减少动态", "Reduce motion"), "reduceMotion", current.reduceMotion)
+        flagW(g, Self.rx, 314, 268, t("身体描边", "Body outline"), "bodyOutline", current.bodyOutline)
+        flagW(g, Self.rx + 281, 314, 268, t("智能避让", "Smart space"), "smartSpace", current.smartSpace)
+        flagW(g, Self.rx, 356, 268, words.privacy, "captureHide", current.hideFromCapture)
+        write(g, t("模式与防干扰在「模式」页", "Modes & guards in Modes tab"),
+              Self.r(Self.rx + 281, 356, 268, 40), 11, muted, left: false)
 
         // Typing companion distance row
-        write(g, t("打字陪伴距离", "Typing distance"), Self.r(Self.rx, 460, 126, 34), 12.5, ink, bold: true, left: true)
-        bar(g, Self.r(Self.rx + 130, 460, Self.rw - 130, 34),
-            [t("贴近", "Close"), t("适中", "Medium"), t("稍远", "Far")], current.typingDistance, "typingDistance", 12)
+        write(g, t("打字距离", "Typing dist"), Self.r(Self.rx, 410, 108, 30), 12, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx + 110, 410, Self.rw - 110, 30),
+            [t("贴近", "Close"), t("适中", "Medium"), t("稍远", "Far")], current.typingDistance, "typingDistance", 11.5)
 
         // Language section
-        write(g, loc.languageSection, Self.r(Self.rx, 504, Self.rw, 22), 12.5, ink, bold: true, left: true)
-        bar(g, Self.r(Self.rx, 528, Self.rw, 34), AppLocale.nativeNames, current.lang, "lang", 12)
+        write(g, loc.languageSection, Self.r(Self.rx, 448, Self.rw, 20), 12, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx, 470, Self.rw, 32), AppLocale.nativeNames, current.lang, "lang", 11.5)
+
+        // Software update row (KaelCat's own GitHub Releases only; never auto-downloads).
+        flagW(g, Self.rx, 508, 184, t("每日检查更新", "Auto updates"), "autoUpdate", current.autoCheckUpdates)
+        btn(g, Self.r(Self.rx + 192, 512, 108, 32), t("立即检查", "Check now"), "checkUpdate", 0, on: false, size: 12)
+        btn(g, Self.r(Self.rx + 308, 512, 96, 32), t("更新页面", "Releases"), "openUpdate", 0, on: false, size: 12)
+        let statusText = current.updateStatus.isEmpty
+            ? (t("当前 ", "Now ") + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3"))
+            : current.updateStatus
+        write(g, String(statusText.prefix(22)), Self.r(Self.rx + 412, 508, Self.rw - 412, 36), 10.5,
+              current.updateAvailable ? accentInk : muted, bold: current.updateAvailable, left: true)
 
         // Footer brand version + quit button
         Self.fillRound(g, Self.r(Self.rx, 572, 26, 26), 7, accent, .clear, 0)
@@ -306,6 +316,50 @@ extension StudioWindow {
         Self.fillRound(g, exit, 10, isHover("quit", 0) ? peach : soft, isHover("quit", 0) ? warning : line, 1)
         write(g, loc.quit, exit, 12.5, warning, bold: true)
         addZone(exit, "quit", 0)
+    }
+
+    func followPage(_ g: CGContext) {
+        family = 0
+        let spot = selection.spot
+        write(g, t("陪伴方式与防干扰", "Companion mode & pointer comfort"), Self.r(Self.rx, 134, Self.rw, 24), 15, ink, bold: true, left: true)
+        write(g, t("切换陪伴方式立即对桌面生效；已移除的伙伴不会恢复", "Mode changes apply to the desktop immediately"),
+              Self.r(Self.rx, 160, Self.rw, 20), 11.5, muted, left: true)
+
+        write(g, t("陪伴方式", "Follow mode"), Self.r(Self.rx, 188, Self.rw, 20), 12.5, ink, bold: true, left: true)
+        let modeLabels = [t("经典跟随", "Classic"), t("贴身互动", "Playful"), t("智能陪伴", "Smart"), t("自由定位", "Custom pin")]
+        let modeIdx: Int = spot == Partner.spotClassic ? 0 : (spot == Partner.spotPlayful ? 1 : (spot == Partner.spotSmart ? 2 : (spot == Partner.spotCustom ? 3 : -1)))
+        bar(g, Self.r(Self.rx, 210, Self.rw, 36), modeLabels, modeIdx, "spotMode", 12.5)
+
+        write(g, t("四角固定", "Screen corners"), Self.r(Self.rx, 256, Self.rw, 20), 12.5, ink, bold: true, left: true)
+        let cornerLabels = [t("左上角", "Top-left"), t("右上角", "Top-right"), t("左下角", "Bottom-left"), t("右下角", "Bottom-right")]
+        let cornerIdx = (spot >= 0 && spot <= 3) ? spot : -1
+        bar(g, Self.r(Self.rx, 278, Self.rw, 36), cornerLabels, cornerIdx, "spotCorner", 12.5)
+
+        btn(g, Self.r(Self.rx, 326, 186, 34), t("3 秒后鼠标取点", "Pin after 3s"), "spotPick", 0, on: spot == Partner.spotCustom, size: 12)
+        write(g, t("当前：", "Now: ") + selection.modeLabel(lang: current.lang),
+              Self.r(Self.rx + 196, 326, Self.rw - 196, 34), 11.5, accentInk, bold: true, left: true)
+        write(g, t("经典跟随：更贴近光标跑、急转弯自动减速，停稳后朝向屏幕内侧。", "Classic hugs closer, brakes into turns and faces open space at rest."),
+              Self.r(Self.rx, 364, Self.rw, 20), 11, muted, left: true)
+
+        divider(g, Self.rx, 390, Self.rx + Self.rw)
+        write(g, t("防干扰设置", "Pointer comfort"), Self.r(Self.rx, 400, Self.rw, 24), 14.5, ink, bold: true, left: true)
+        write(g, t("只读取系统光标图标形状（不读文字内容），不需要屏幕录制权限。", "Reads cursor icon shape only — never text content or screen recording."),
+              Self.r(Self.rx, 425, Self.rw, 20), 11, muted, left: true)
+
+        write(g, t("文字/十字光标", "Text / crosshair"), Self.r(Self.rx, 454, 120, 32), 12, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx + 122, 454, Self.rw - 122, 32),
+            [t("暂时隐藏", "Hide"), t("让开一步", "Give way"), t("继续跟随", "Follow")],
+            max(0, min(2, current.textPolicy)), "textPolicy", 12)
+
+        let thirdW = (Self.rw - 16) / 3
+        flagW(g, Self.rx, 498, thirdW, t("指针避让", "Keep clear"), "pointerKeepClear", current.pointerKeepClear)
+        flagW(g, Self.rx + thirdW + 8, 498, thirdW, t("拖选保护", "Drag guard"), "pointerDragGuard", current.pointerDragGuard)
+        flagW(g, Self.rx + (thirdW + 8) * 2, 498, thirdW, t("点击标记", "Click mark"), "clickMark", current.clickMark)
+
+        write(g, t("指针避让：让开时身体与光标尖留出安全间距，不替换成系统光标。", "Keep clear leaves space around the cursor tip without replacing the OS cursor."),
+              Self.r(Self.rx, 546, Self.rw, 22), 11, muted, left: true)
+        write(g, t("你的「不在鼠标正下方」与「打字上移玩耍」规则在所有模式下继续生效。", "Your above-cursor & typing-play rules stay active in every mode."),
+              Self.r(Self.rx, 570, Self.rw, 22), 11, muted, left: true)
     }
 
     // MARK: - Look editor (2.3 parity: markings, colours, headwear & neckwear)
@@ -359,33 +413,49 @@ extension StudioWindow {
 
     func lookEditor(_ g: CGContext, _ id: Int) {
         Outfits.ensureSize()
-        guard id >= 0, id < Outfits.saved.count else { return }
-        let look = Outfits.saved[id]
+        guard id >= 0, id < draftLooks.count || id < Outfits.saved.count else { return }
+        let look = draftLook(for: id)
         let tabs = [t("花色", "Markings"), t("配件", "Accessories"), t("还原", "Reset")]
         bar(g, Self.r(Self.rx, 220, Self.rw, 36), tabs, lookTab == 2 ? -1 : lookTab, "lookTab", 13)
+
+        if lookTab == 2 {
+            Self.fillRound(g, Self.r(Self.rx, 270, Self.rw, 246), 12, soft, line, 1)
+            write(g, t("将当前动物外观恢复为出厂默认搭配", "Restore factory outfit for this companion"),
+                  Self.r(Self.rx + 20, 288, Self.rw - 40, 26), 14, ink, bold: true, left: true)
+            write(g, t("重置只会修改草稿，点下方「保存搭配」后才会应用到桌面并保存。",
+                       "Reset only edits the draft. Click Save look below to apply to the desktop."),
+                  Self.r(Self.rx + 20, 322, Self.rw - 40, 24), 12, muted, left: true)
+            write(g, t("在按保存前，随时可以点「撤销」回到之前的修改。",
+                       "You can Undo any time before saving."),
+                  Self.r(Self.rx + 20, 348, Self.rw - 40, 24), 12, muted, left: true)
+            btn(g, Self.r(Self.rx + 20, 396, 228, 40), t("重置为默认搭配", "Reset to default"), "lookResetDraft", 0, on: true, size: 12.5)
+            drawLookDraftBar(g)
+            return
+        }
 
         if lookTab == 1 {
             let hats = [t("不戴", "None"), t("小绿芽", "Sprout"), t("贝雷帽", "Beret"), t("毛线帽", "Beanie"), t("蝴蝶结", "Ribbon")]
             let necks = [t("不戴", "None"), t("围巾", "Scarf"), t("铃铛", "Bell"), t("领结", "Bow tie"), t("三角巾", "Bandana")]
-            write(g, t("头饰", "Headwear"), Self.r(Self.rx, 266, Self.rw, 26), 13, ink, bold: true, left: true)
+            write(g, t("头饰", "Headwear"), Self.r(Self.rx, 262, Self.rw, 20), 12.5, ink, bold: true, left: true)
             for i in 0..<5 {
-                btn(g, Self.r(Self.rx + CGFloat(i) * 111.4, 295, 103, 40), hats[i], "lookHat", i, on: look.hat.rawValue == i, size: 12.5)
+                btn(g, Self.r(Self.rx + CGFloat(i) * 111.4, 284, 103, 34), hats[i], "lookHat", i, on: look.hat.rawValue == i, size: 12)
             }
-            write(g, t("颈饰", "Neckwear"), Self.r(Self.rx, 343, Self.rw, 26), 13, ink, bold: true, left: true)
+            write(g, t("颈饰", "Neckwear"), Self.r(Self.rx, 322, Self.rw, 20), 12.5, ink, bold: true, left: true)
             for i in 0..<5 {
-                btn(g, Self.r(Self.rx + CGFloat(i) * 111.4, 372, 103, 40), necks[i], "lookNeck", i, on: look.collar.rawValue == i, size: 12.5)
+                btn(g, Self.r(Self.rx + CGFloat(i) * 111.4, 344, 103, 34), necks[i], "lookNeck", i, on: look.collar.rawValue == i, size: 12)
             }
             for k in 0..<2 {
                 let part = 6 + k
-                let rect = Self.r(Self.rx + CGFloat(k) * 277, 427, 269, 38)
+                let rect = Self.r(Self.rx + CGFloat(k) * 277, 386, 269, 34)
                 let on = colorPart == part
                 Self.fillRound(g, rect, 10, on ? peach : soft, on ? accent : line, on ? 1.5 : 1.0)
-                Self.dot(g, rect.minX + 20, rect.midY, 9, Self.c(Int(look.colour(id, part) & 0xffffff)))
-                write(g, partLabel(part) + t("颜色", " colour"), Self.r(rect.minX + 37, rect.minY, rect.width - 44, rect.height), 12.5, on ? accentInk : ink, bold: on, left: true)
+                Self.dot(g, rect.minX + 20, rect.midY, 8, Self.c(Int(look.colour(id, part) & 0xffffff)))
+                write(g, partLabel(part) + t("颜色", " colour"), Self.r(rect.minX + 36, rect.minY, rect.width - 42, rect.height), 12, on ? accentInk : ink, bold: on, left: true)
                 addZone(rect, "lookPart", part)
             }
             let active = colorPart == 7 ? 7 : 6
-            paintSwatches(g, id: id, look: look, part: active, top: 477, cellH: 36)
+            paintSwatches(g, id: id, look: look, part: active, top: 426, cellH: 32)
+            drawLookDraftBar(g)
             return
         }
 
@@ -394,27 +464,43 @@ extension StudioWindow {
         let chips = max(1, prints.count)
         let chipW = (Self.rw - CGFloat(chips - 1) * 6) / CGFloat(chips)
         for (i, p) in prints.enumerated() {
-            let rect = Self.r(Self.rx + CGFloat(i) * (chipW + 6), 266, chipW, 38)
+            let rect = Self.r(Self.rx + CGFloat(i) * (chipW + 6), 264, chipW, 34)
             btn(g, rect, printLabel(p), "lookPrint", p.rawValue, on: look.printType == p, size: 12)
         }
         let parts = [0, 1, 2, 3, 4, 5, 6, 7]
         let pw = (Self.rw - 7 * 6) / 8
         for (i, part) in parts.enumerated() {
-            let rect = Self.r(Self.rx + CGFloat(i) * (pw + 6), 314, pw, 46)
+            let rect = Self.r(Self.rx + CGFloat(i) * (pw + 6), 306, pw, 42)
             let on = colorPart == part
             Self.fillRound(g, rect, 10, on ? peach : soft, on ? accent : line, on ? 1.5 : 1.0)
-            Self.dot(g, rect.midX, rect.minY + 14, 9, Self.c(Int(look.colour(id, part) & 0xffffff)))
-            write(g, partLabel(part), Self.r(rect.minX, rect.minY + 23, rect.width, 21), 11.5, on ? accentInk : muted, bold: on)
+            Self.dot(g, rect.midX, rect.minY + 13, 8, Self.c(Int(look.colour(id, part) & 0xffffff)))
+            write(g, partLabel(part), Self.r(rect.minX, rect.minY + 22, rect.width, 20), 11, on ? accentInk : muted, bold: on)
             addZone(rect, "lookPart", part)
         }
         let part = colorPart == 7 ? 7 : (colorPart == 6 ? 6 : min(colorPart, 5))
-        btn(g, Self.r(Self.rx, 368, 136, 28), t("恢复原色", "Default colour"), "lookDefault", 0, on: false, size: 12)
-        if id >= 0, let a = AnimalBook.get(id), a.ham != nil {
+        btn(g, Self.r(Self.rx, 356, 128, 28), t("恢复原色", "Default colour"), "lookDefault", 0, on: false, size: 11.5)
+        if let a = AnimalBook.get(id), a.ham != nil {
             let longOn = look.long
-            btn(g, Self.r(Self.rx + 144, 368, 90, 28), t("短毛", "Short"), "lookLong", 0, on: !longOn, size: 12)
-            btn(g, Self.r(Self.rx + 240, 368, 90, 28), t("长毛", "Long"), "lookLong", 1, on: longOn, size: 12)
+            btn(g, Self.r(Self.rx + 136, 356, 84, 28), t("短毛", "Short"), "lookLong", 0, on: !longOn, size: 11.5)
+            btn(g, Self.r(Self.rx + 226, 356, 84, 28), t("长毛", "Long"), "lookLong", 1, on: longOn, size: 11.5)
+        } else {
+            write(g, t("草稿预览中 · 保存前不影响桌面", "Draft preview · desktop unchanged until saved"),
+                  Self.r(Self.rx + 142, 356, Self.rw - 142, 28), 11, muted, left: false)
         }
-        paintSwatches(g, id: id, look: look, part: part, top: 404, cellH: 42)
+        paintSwatches(g, id: id, look: look, part: part, top: 394, cellH: 38)
+        drawLookDraftBar(g)
+    }
+
+    func drawLookDraftBar(_ g: CGContext) {
+        let y: CGFloat = 536
+        btn(g, Self.r(Self.rx, y, 56, 36), t("撤销", "Undo"), "lookUndo", 0, size: 11.5, enabled: !lookUndoStack.isEmpty)
+        btn(g, Self.r(Self.rx + 62, y, 56, 36), t("重做", "Redo"), "lookRedo", 0, size: 11.5, enabled: !lookRedoStack.isEmpty)
+        btn(g, Self.r(Self.rx + 124, y, 64, 36), t("随机", "Mix"), "lookRandom", 0, size: 11.5)
+        let dirty = hasUnsavedLookChanges
+        Self.dot(g, Self.rx + 204, y + 18, 3.8, dirty ? accent : green)
+        write(g, dirty ? t("有未保存修改", "Unsaved edits") : t("草稿与桌面一致", "In sync with desktop"),
+              Self.r(Self.rx + 214, y, Self.rw - 330, 36), 10.8, dirty ? accentInk : muted, left: true)
+        btn(g, Self.r(Self.rx + Self.rw - 114, y, 114, 36), t("保存搭配", "Save look"), "lookSave", 0, on: dirty, size: 12)
     }
 
     func paintSwatches(_ g: CGContext, id: Int, look: PetLook, part: Int, top: CGFloat, cellH: CGFloat) {
@@ -429,8 +515,9 @@ extension StudioWindow {
             if on { check(g, rect.maxX - 9, rect.minY + 9) }
             addZone(rect, "lookPaint", i)
         }
+        let rows = max(1, (Self.swatches.count + 8) / 9)
         let hex = String(format: "#%06X", currentCol)
-        write(g, partLabel(part) + "  " + hex, Self.r(Self.rx, top + CGFloat(2 * (cellH + 6)) + 4, Self.rw, 26), 12, muted, bold: true)
+        write(g, partLabel(part) + "  " + hex, Self.r(Self.rx, top + CGFloat(rows) * (cellH + 6) + 4, Self.rw, 24), 11.5, muted, bold: true)
     }
 
 }

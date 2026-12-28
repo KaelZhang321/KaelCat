@@ -185,7 +185,10 @@ enum StudioAndMotionChecks {
         var rng = Rng(state: 0x9E3779B97F4A7C15)
         let hostileTags = ["pageNext", "pagePrev", "page", "tab", "family", "groupPick", "pick", "grid",
                            "lookPart", "lookTab", "lookColor", "colorPart", "size", "spot", "cursor", "vol",
-                           "lang", "petAction", "doCat", "doFigure", "cat", "figure", "action", "resetLook"]
+                           "lang", "petAction", "doCat", "doFigure", "cat", "figure", "action", "resetLook",
+                           "spotMode", "spotCorner", "spotPick", "textPolicy", "pointerKeepClear", "pointerDragGuard",
+                           "clickMark", "autoUpdate", "lookUndo", "lookRedo", "lookRandom", "lookSave", "lookResetDraft",
+                           "checkUpdate", "openUpdate"]
         let keyCodes: [UInt16] = [116, 121, 123, 124, 125, 126, 48, 36, 53, 120]
         for step in 0..<60_000 {
             st.now = Double(step) * 0.017
@@ -218,7 +221,7 @@ enum StudioAndMotionChecks {
             if step % 30 == 15 {
                 _ = st.frame(scale: 1.0, darkMode: step % 60 == 15)
             }
-            if st.page < 0 || st.page > 20 || st.family != 0 || st.selection.kind != Partner.cat || st.activeTab < 0 || st.activeTab > 6 {
+            if st.page < 0 || st.page > 20 || st.family != 0 || st.selection.kind != Partner.cat || st.activeTab < 0 || st.activeTab > 7 {
                 throw MotionChecks.CheckError(message: "Studio state escaped valid bounds at step \(step): family=\(st.family) tab=\(st.activeTab) page=\(st.page)")
             }
         }
@@ -1148,7 +1151,7 @@ enum StudioAndMotionChecks {
         try expect(SpeechManager.languageForText("Perseverance") == "en-US", "English word should detect en-US")
 
         // Studio 7 tabs + salary page + voice page zones & callbacks
-        try expect(StudioWindow.tabCount == 7, "tabCount must be 7")
+        try expect(StudioWindow.tabCount == 8, "tabCount must be 8")
         let st = StudioWindow()
         var stState = StudioWindow.State()
         st.syncState(stState)

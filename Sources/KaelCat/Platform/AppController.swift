@@ -28,6 +28,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var demo: String = ""
         var time: Double = 0
         var dt: Double = 0.016
+        var buttons: Int = 0
+        var goalX: Double? = nil
+        var goalY: Double? = nil
+        var tether: Bool = false
+        var reach: Double = Pursuit.radius
+        var stationary: Bool = false
     }
 
     private struct RenderPose {
@@ -184,6 +190,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var typingPlayTimer: Double = 0
     private var typingPlayIndex: Int = -1
 
+    // Companion modes, pointer anti-distraction and self-update settings (persisted indices 33-38)
+    private var pointerGuardState = PointerGuard()
+    private var pointerTextPolicy: Int = 0
+    private var pointerKeepClear: Bool = true
+    private var pointerDragGuard: Bool = true
+    private var clickMarkEnabled: Bool = true
+    private var autoCheckUpdates: Bool = true
+    private var lastUpdateCheckEpoch: Double = 0
+    private var updateStatusText: String = ""
+    private var updateAvailable: Bool = false
+    private var updatePageURL: URL? = nil
+    private var updateCheckInFlight: Bool = false
+    private var classicSide: Double = 1
+    private var markOverlay: DesktopOverlayWindow? = nil
+    private var markBuffer: PixelBuffer? = nil
+    private var markSide: Int = 0
+
     private var seenActions = Set<String>()
 
     private var configDir: URL {
@@ -228,6 +251,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         catOverlay = DesktopOverlayWindow(title: "KaelCat")
+        markOverlay = DesktopOverlayWindow(title: "KaelCat Click")
         laserOverlay = LaserOverlay()
         yarnStringOverlay = YarnStringOverlay()
         quipBubble = QuipBubble()
@@ -584,6 +608,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func connectPartners() {
         studio.onVisibilityChanged = { [weak self] _ in
             guard let self, self.started else { return }
+            self.markOverlay?.hide()
             self.rearm()
         }
         studio.onChosen = { [weak self] role in
@@ -934,6 +959,144 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         studio.onQuitRequested = { [weak self] in
             self?.quitApp()
         }
+        studio.onSpotPicked = { [weak self] spot, pin in
+            guard let self else { return }
+            let clamped = max(Partner.spotClassic, min(Partner.spotCustom, spot))
+            self.roster.slots[0].spot = clamped
+            self.roster.slots[0].pin = (clamped == Partner.spotCustom) ? pin : .zero
+            self.studio.drafts[0].spot = clamped
+            self.studio.drafts[0].pin = self.roster.slots[0].pin
+            // Keep current follow position so the kitten walks smoothly instead of teleporting.
+            if clamped != Partner.spotClassic { self.pointerGuardState.reset() }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onPointerPolicyPicked = { [weak self] policy in
+            guard let self else { return }
+            self.pointerTextPolicy = max(0, min(2, policy))
+            self.pointerGuardState.reset()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onPointerKeepClearToggled = { [weak self] in
+            guard let self else { return }
+            self.pointerKeepClear.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onPointerDragGuardToggled = { [weak self] in
+            guard let self else { return }
+            self.pointerDragGuard.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onClickMarkToggled = { [weak self] in
+            guard let self else { return }
+            self.clickMarkEnabled.toggle()
+            if !self.clickMarkEnabled { self.markOverlay?.hide() }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onAutoCheckUpdatesToggled = { [weak self] in
+            guard let self else { return }
+            self.autoCheckUpdates.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onCheckUpdatesRequested = { [weak self] in
+            self?.runUpdateCheck(manual: true)
+        }
+        studio.onOpenUpdateRequested = { [weak self] in
+            guard let self, !self.testMode, !CommandLine.arguments.contains("--test") else { return }
+            NSWorkspace.shared.open(self.updatePageURL ?? AppUpdate.releasesPageURL)
+        }
+    }
+
+    // MARK: - Self-update check (only KaelZhang321/KaelCat Releases; never auto-downloads)
+
+    private func runUpdateCheck(manual: Bool) {
+        guard !updateCheckInFlight, !testMode, !CommandLine.arguments.contains("--test") else { return }
+        updateCheckInFlight = true
+        if manual {
+            updateStatusText = tStr("正在检查…", "Checking…")
+            syncStudio()
+        }
+        AppUpdate.fetchLatest { [weak self] result in
+            guard let self else { return }
+            self.updateCheckInFlight = false
+            self.lastUpdateCheckEpoch = Date().timeIntervalSince1970
+            switch result {
+            case .success(let info):
+                let cur = AppUpdate.currentVersionString()
+                if AppUpdate.isNewer(remote: info.tag, than: cur) {
+                    self.updateAvailable = true
+                    self.updatePageURL = info.pageURL
+                    self.updateStatusText = tStr("新版 \(info.tag)", "New \(info.tag)")
+                    if !manual {
+                        self.presentFeatureCard(text: self.tStr("发现新版本 \(info.tag)，可在设置中下载", "KaelCat \(info.tag) is available"), badge: self.tStr("更新", "Update"), duration: 5.0, priority: 1, now: self.elapsed())
+                    }
+                } else {
+                    self.updateAvailable = false
+                    self.updateStatusText = tStr("已是最新", "Up to date")
+                    if manual {
+                        self.presentFeatureCard(text: self.tStr("当前已是最新版本 v\(cur)", "KaelCat v\(cur) is up to date"), badge: self.tStr("更新", "Update"), duration: 3.2, priority: 1, now: self.elapsed())
+                    }
+                }
+            case .failure:
+                self.updateStatusText = tStr("检查失败", "Check failed")
+                if manual {
+                    self.presentFeatureCard(text: self.tStr("暂时连不上更新服务器，可点「更新页面」查看", "Could not reach GitHub. Try the Releases page."), badge: self.tStr("更新", "Update"), duration: 4.2, priority: 1, now: self.elapsed())
+                }
+            }
+            self.saveOptions()
+            self.syncStudio()
+        }
+    }
+
+    private func maybeAutoCheckUpdates() {
+        guard autoCheckUpdates, !updateCheckInFlight, !testMode, !CommandLine.arguments.contains("--test") else { return }
+        let nowWall = Date().timeIntervalSince1970
+        guard nowWall - lastUpdateCheckEpoch > 86400 else { return }
+        runUpdateCheck(manual: false)
+    }
+
+    private func drawClickRingOverlay(_ decision: PointerGuardDecision) {
+        guard !testMode, let overlay = markOverlay else { return }
+        guard clickMarkEnabled, !paused, decision.clickRingAge >= 0, decision.clickRingAge < 0.12 else {
+            overlay.hide()
+            return
+        }
+        let px = max(32, Int((36.0 * dpi).rounded()))
+        if markBuffer == nil || markSide != px {
+            markBuffer = PixelBuffer(width: px, height: px)
+            markSide = px
+        }
+        guard let buf = markBuffer else { return }
+        buf.clear()
+        let ctx = buf.context
+        let u = CGFloat(px) / 36.0
+        let k = CGFloat(decision.clickRingAge / 0.12)
+        let fade = Double(1.0 - k)
+        let cx = 18 * u, cy = 18 * u
+        // Outer dark + white inner double-ring (visible on both light and dark backgrounds).
+        ctx.setLineWidth(4.2 * u)
+        ctx.setStrokeColor(red: 0.09, green: 0.11, blue: 0.16, alpha: CGFloat(fade * 0.85))
+        let r1 = (9.5 + 5.5 * k) * u
+        ctx.strokeEllipse(in: CGRect(x: cx - r1, y: cy - r1, width: r1 * 2, height: r1 * 2))
+        ctx.setLineWidth(1.9 * u)
+        ctx.setStrokeColor(red: 1, green: 1, blue: 1, alpha: CGFloat(fade * 0.95))
+        ctx.strokeEllipse(in: CGRect(x: cx - r1, y: cy - r1, width: r1 * 2, height: r1 * 2))
+        // Inner expanding ring for the double-ring click cue.
+        let r2 = (4.5 + 3.5 * k) * u
+        ctx.setLineWidth(2.4 * u)
+        ctx.setStrokeColor(red: 0.09, green: 0.11, blue: 0.16, alpha: CGFloat(fade * 0.65))
+        ctx.strokeEllipse(in: CGRect(x: cx - r2, y: cy - r2, width: r2 * 2, height: r2 * 2))
+        overlay.present(
+            buffer: buf,
+            topLeftOrigin: CGPoint(x: decision.clickPoint.x - 18, y: decision.clickPoint.y - 18),
+            logicalSize: CGSize(width: 36, height: 36),
+            opacity: 255
+        )
     }
 
     private var activeQuipLines: [String] { Quips.lines(forPreset: quipPreset, custom: quipLines) }
@@ -956,7 +1119,7 @@ private func currentKeyPermissionIssue() -> Int {
     }
 
     private func buildStudioState(monitorDpi: Float) -> StudioWindow.State {
-        return StudioWindow.State(
+        let state = StudioWindow.State(
             book: roster,
             legacy: false,
             hasKey: globalInput.hotkeyRegistered,
@@ -1008,6 +1171,15 @@ private func currentKeyPermissionIssue() -> Int {
             vocabPreviewWord: vocabPreviewWordDisplay(),
             vocabProgressText: vocabProgressSummary()
         )
+        var st = state
+        st.textPolicy = pointerTextPolicy
+        st.pointerKeepClear = pointerKeepClear
+        st.pointerDragGuard = pointerDragGuard
+        st.clickMark = clickMarkEnabled
+        st.autoCheckUpdates = autoCheckUpdates
+        st.updateStatus = updateStatusText
+        st.updateAvailable = updateAvailable
+        return st
     }
 
     private func applyCaptureAffinity() {
@@ -1015,6 +1187,7 @@ private func currentKeyPermissionIssue() -> Int {
         catOverlay?.setCapture(hideFromCapture)
         laserOverlay?.setCaptureHide(hideFromCapture)
         yarnStringOverlay?.setCaptureHide(hideFromCapture)
+        markOverlay?.setCapture(hideFromCapture)
         privacyReady = true
     }
 
@@ -1122,7 +1295,13 @@ private func currentKeyPermissionIssue() -> Int {
                 vocabEnabled ? "1" : "0",
                 String(vocabDailyCountIndex),
                 String(vocabBankIndex),
-                String(vocabIntervalIndex)
+                String(vocabIntervalIndex),
+                String(pointerTextPolicy),
+                pointerKeepClear ? "1" : "0",
+                pointerDragGuard ? "1" : "0",
+                clickMarkEnabled ? "1" : "0",
+                autoCheckUpdates ? "1" : "0",
+                String(Int(lastUpdateCheckEpoch))
             ].joined(separator: ",")
             let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
             try Roster.atomicWrite(file: configFile, text: body)
@@ -1180,6 +1359,12 @@ private func currentKeyPermissionIssue() -> Int {
                     if vals.count >= 31, vals[30] >= 0, vals[30] < Vocab.dailyCountChoices.count { vocabDailyCountIndex = vals[30] }
                     if vals.count >= 32, vals[31] >= 0, vals[31] < Vocab.bankNames.count { vocabBankIndex = vals[31] }
                     if vals.count >= 33, vals[32] >= 0, vals[32] < Vocab.intervalChoices.count { vocabIntervalIndex = vals[32] }
+                    if vals.count >= 34, vals[33] >= 0, vals[33] <= 2 { pointerTextPolicy = vals[33] }
+                    if vals.count >= 35 { pointerKeepClear = vals[34] != 0 }
+                    if vals.count >= 36 { pointerDragGuard = vals[35] != 0 }
+                    if vals.count >= 37 { clickMarkEnabled = vals[36] != 0 }
+                    if vals.count >= 38 { autoCheckUpdates = vals[37] != 0 }
+                    if vals.count >= 39, vals[38] >= 0 { lastUpdateCheckEpoch = Double(vals[38]) }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1298,7 +1483,7 @@ private func currentKeyPermissionIssue() -> Int {
     // MARK: - Surface & Cat Renderer
 
     private func createCatSurface() {
-        let baseScale = roster.current.catScale
+        let baseScale = roster.current.effectiveCatScale
         scale = baseScale
         let n = min(960, Int(ceil(216.0 * scale * Double(dpi))))
         if n == side && catBuffer != nil { return }
@@ -1352,6 +1537,11 @@ private func currentKeyPermissionIssue() -> Int {
         frame.toyReaction = input.toyReaction
         frame.demo = input.demo
         frame.resident = coat
+        frame.goalX = input.goalX
+        frame.goalY = input.goalY
+        frame.tether = input.tether
+        frame.reach = input.reach
+        frame.stationary = input.stationary
 
         if let pd = playDecision, pd.triggerPounce, kitten.state != "pounce", input.press == 0 {
             kitten.triggerPlayPounce(pixelsX: frame.x, pixelsY: frame.y, unit: frame.unit)
@@ -1408,6 +1598,7 @@ private func currentKeyPermissionIssue() -> Int {
         lastTime = now
 
         let buttons = GlobalInput.currentButtonMask()
+        sample.buttons = buttons
         let raw = globalInput.consumeRaw()
         var edge = globalInput.isMonitoring ? raw.press : (buttons & ~priorButtons)
         var scroll = raw.wheel
@@ -1444,15 +1635,6 @@ private func currentKeyPermissionIssue() -> Int {
         let role = roster.current
 
 
-        if quipsEnabled, !reduceMotion, !paused, quipTriggerMode == 2, (input.raw & 1) != 0, currentReminder == nil {
-            let nowQ = elapsed()
-            let catPt = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi - 24 * CGFloat(scale))
-            let dist = hypot(input.pointer.x - catPt.x, input.pointer.y - catPt.y)
-            if dist <= 64 && Quips.cooldownAllowed(now: nowQ, lastShownAt: lastQuipShownAt, cooldown: quipCooldownSeconds) {
-                popNextQuip(now: nowQ, byReturn: false)
-            }
-        }
-
         let scr = GlobalInput.screen(forTopLeft: input.pointer)
         let screenID = (scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) ?? 0
         let monDpi = max(1.0, scr.backingScaleFactor)
@@ -1465,6 +1647,38 @@ private func currentKeyPermissionIssue() -> Int {
             createCatSurface()
         }
         ready = true
+        if abs(scale - role.effectiveCatScale) > 0.001 { createCatSurface() }
+
+        // Pointer anti-distraction (text/crosshair cursors, drag-select guard, click ring).
+        let workArea = GlobalInput.workAreaTopLeft(forTopLeft: liveInput.pointer)
+        let cursorKind = GlobalInput.currentCursorKind()
+        // While the user is typing, typing companion wins over text-hide so it never vanishes mid-sentence.
+        let guardPolicy: TextCursorPolicy = isTypingMode(now: liveInput.time) ? .follow : (TextCursorPolicy(rawValue: pointerTextPolicy) ?? .hide)
+        let guardDecision = pointerGuardState.step(
+            dt: liveInput.dt,
+            time: liveInput.time,
+            cursor: cursorKind,
+            policy: guardPolicy,
+            keepClear: pointerKeepClear,
+            dragGuard: pointerDragGuard,
+            clickMark: clickMarkEnabled,
+            reduceMotion: reduceMotion,
+            leftDown: (liveInput.buttons & 1) != 0,
+            leftPressedEdge: (liveInput.raw & 1) != 0,
+            rightDown: (liveInput.buttons & 2) != 0,
+            pointer: liveInput.pointer
+        )
+        liveInput.reset = liveInput.reset || guardDecision.resetOnReveal
+
+        if quipsEnabled, !reduceMotion, !paused, quipTriggerMode == 2, (input.raw & 1) != 0,
+           currentReminder == nil, guardDecision.allowGestures, guardDecision.alpha > 0.5 {
+            let nowQ = elapsed()
+            let catPt = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi - 24 * CGFloat(scale))
+            let dist = hypot(input.pointer.x - catPt.x, input.pointer.y - catPt.y)
+            if dist <= 64 && Quips.cooldownAllowed(now: nowQ, lastShownAt: lastQuipShownAt, cooldown: quipCooldownSeconds) {
+                popNextQuip(now: nowQ, byReturn: false)
+            }
+        }
 
         // Advance yarn string physics once from the REAL cursor before rendering the kitten.
         let yarnStringActive = !paused && yarnStringEnabled && !studio.isVisible
@@ -1480,7 +1694,7 @@ private func currentKeyPermissionIssue() -> Int {
         let typingNow = isTypingMode(now: liveInput.time)
         // Yarn ball scales proportionally with the current animal's body scale (medium cat catScale=1.16 -> 1x).
         yarnStringPhysics.ballScale = CGFloat(scale / 1.16)
-        let canPlayWindow = yarnStringActive && !typingNow
+        let canPlayWindow = yarnStringActive && !typingNow && guardDecision.allowGestures && guardDecision.alpha > 0.35
         var catSample = typingAdjusted(liveInput, dt: liveInput.dt)
         var playDecision: YarnPlayController.Decision? = nil
         var playEngaged = false
@@ -1499,6 +1713,45 @@ private func currentKeyPermissionIssue() -> Int {
                 catSample.grab = false
             }
         }
+        // Companion placement modes & pointer away-lift on the kitten's ground target.
+        if !typingNow && !playEngaged {
+            if role.fixedPosition {
+                let pt = ClassicGeometry.stationGoal(spot: role.spot, pin: role.pin, work: workArea, scale: scale)
+                catSample.goalX = Double(pt.x - area.minX) * Double(dpi)
+                catSample.goalY = Double(pt.y - area.minY) * Double(dpi)
+                catSample.tether = false
+                catSample.stationary = true
+            } else if role.spot == Partner.spotClassic || role.spot == Partner.spotPlayful {
+                classicSide = ClassicGeometry.followSide(
+                    cursorX: liveInput.pointer.x,
+                    catX: area.minX + CGFloat(kitten.x) / dpi,
+                    work: workArea,
+                    current: classicSide
+                )
+                var goal = ClassicGeometry.classicGoal(cursor: liveInput.pointer, work: workArea, scale: scale, side: classicSide)
+                goal.y -= CGFloat(guardDecision.awayOffset) * 44 * CGFloat(scale)
+                let s = CGFloat(scale)
+                goal.x = min(max(goal.x, workArea.minX + 48 * s), max(workArea.minX + 48 * s, workArea.maxX - 48 * s))
+                goal.y = min(max(goal.y, workArea.minY + 78 * s), max(workArea.minY + 78 * s, workArea.maxY - 20 * s))
+                catSample.goalX = Double(goal.x - area.minX) * Double(dpi)
+                catSample.goalY = Double(goal.y - area.minY) * Double(dpi)
+                catSample.tether = true
+                catSample.stationary = false
+                catSample.reach = role.spot == Partner.spotPlayful ? 8.5 : 11.0
+            } else if guardDecision.awayOffset > 0.005 {
+                catSample.pointer.y -= CGFloat(guardDecision.awayOffset) * 54 * CGFloat(scale)
+                catSample.pointer.x += CGFloat(guardDecision.awayOffset) * 24 * CGFloat(scale)
+                catSample.pointer.y = max(workArea.minY + 36, min(workArea.maxY - 12, catSample.pointer.y))
+                catSample.pointer.x = min(max(catSample.pointer.x, workArea.minX + 24), max(workArea.minX + 24, workArea.maxX - 24))
+            }
+        }
+        if !guardDecision.allowGestures {
+            catSample.press = 0
+            catSample.grab = false
+            catSample.scroll = 0
+        }
+        if guardDecision.resetOnReveal { catSample.reset = true }
+
         // Light mood model: petting, yarn play and near-cat clicks lift mood; long neglect nudges a nap.
         let catScreenForMood = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi)
         if hypot(liveInput.pointer.x - lastPointerForMood.x, liveInput.pointer.y - lastPointerForMood.y) > 5 {
@@ -1507,7 +1760,7 @@ private func currentKeyPermissionIssue() -> Int {
         }
         if moodEnabled {
             if kitten.state == "pet" { mood.recordPet(dt: liveInput.dt) }
-            if liveInput.raw != 0 && hypot(liveInput.pointer.x - catScreenForMood.x, liveInput.pointer.y - catScreenForMood.y) < 72 {
+            if liveInput.raw != 0 && guardDecision.allowGestures && hypot(liveInput.pointer.x - catScreenForMood.x, liveInput.pointer.y - catScreenForMood.y) < 72 {
                 mood.recordClick()
             }
             if playEngaged && !prevYarnPlayEngaged { mood.recordPlay(bonus: 3.0) }
@@ -1536,7 +1789,7 @@ private func currentKeyPermissionIssue() -> Int {
         // Tsundere / mouse-gesture interactions: spin circles then stop -> faint + stubborn quip;
         // rapid shake -> humph; rapid repeated pokes near cat -> taunt.
         var tsundereDemo: String? = nil
-        if tsundereEnabled && !reduceMotion && !typingNow && !playEngaged {
+        if tsundereEnabled && !reduceMotion && !typingNow && !playEngaged && guardDecision.allowGestures {
             let ev = tsundereTracker.step(now: liveInput.time, point: liveInput.pointer)
             if liveInput.time - lastTsundereAt >= 35 {
                 switch ev {
@@ -1559,10 +1812,10 @@ private func currentKeyPermissionIssue() -> Int {
         do {
             pokeTimes.removeAll { liveInput.time - $0 > 2.0 }
             let catPt = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi - 20 * CGFloat(scale))
-            if (liveInput.raw & 1) != 0 && hypot(liveInput.pointer.x - catPt.x, liveInput.pointer.y - catPt.y) <= 62 {
+            if (liveInput.raw & 1) != 0 && guardDecision.allowGestures && hypot(liveInput.pointer.x - catPt.x, liveInput.pointer.y - catPt.y) <= 62 {
                 pokeTimes.append(liveInput.time)
             }
-            if tsundereEnabled && !reduceMotion && !typingNow && !playEngaged && pokeTimes.count >= 5 && liveInput.time - lastTsundereAt >= 35 {
+            if tsundereEnabled && !reduceMotion && !typingNow && !playEngaged && guardDecision.allowGestures && pokeTimes.count >= 5 && liveInput.time - lastTsundereAt >= 35 {
                 pokeTimes.removeAll()
                 tsundereDemo = "taunt"
                 presentFeatureCard(text: TsundereLines.poke.randomElement() ?? "哼。", badge: tsundereBadge(), duration: 4.8, priority: 1, now: liveInput.time)
@@ -1580,6 +1833,7 @@ private func currentKeyPermissionIssue() -> Int {
         let pose = renderCat(catSample, playDecision: playDecision)
         if paused || !ready {
             yarnStringOverlay?.hideOverlay()
+            markOverlay?.hide()
             return
         }
 
@@ -1619,21 +1873,28 @@ private func currentKeyPermissionIssue() -> Int {
             yarnStringOverlay?.hideOverlay()
         }
 
-        if let buf = catBuffer {
+        let catAlpha: UInt8 = (!guardDecision.visible || guardDecision.alpha < 0.01)
+            ? 0
+            : UInt8(max(0, min(255, Int((guardDecision.alpha * 255).rounded()))))
+        if catAlpha == 0 {
+            catOverlay?.hide()
+        } else if let buf = catBuffer {
             let logicalSide = CGFloat(side) / dpi
             catOverlay?.present(
                 buffer: buf,
                 topLeftOrigin: pose.origin,
                 logicalSize: CGSize(width: logicalSide, height: logicalSide),
-                opacity: 255
+                opacity: catAlpha
             )
-            }
+        }
+        drawClickRingOverlay(guardDecision)
+        maybeAutoCheckUpdates()
         updateQuip(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
         updateReminder(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
         updateFeatureCard(now: liveInput.time)
         updateSalaryAndVocab(nowWall: Date().timeIntervalSince1970)
 
-        if liveInput.time > raiseTime && !studio.isVisible && pose.state != "roll" {
+        if liveInput.time > raiseTime && !studio.isVisible && catAlpha > 0 && pose.state != "roll" {
             catOverlay?.raiseToTop()
             raiseTime = liveInput.time + 3.0
         }
@@ -2484,6 +2745,25 @@ private func currentKeyPermissionIssue() -> Int {
                    let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
                     try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-companion.png"))
                 }
+                st.dispatch("tab", 7)
+                if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
+                   let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-modes.png"))
+                }
+                st.dispatch("tab", 6)
+                if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
+                   let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-settings.png"))
+                }
+                st.dispatch("tab", 0)
+                st.dispatch("lookEdit", 0)
+                st.dispatch("lookPart", 0)
+                st.dispatch("lookPaint", 10)
+                if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
+                   let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-look-draft.png"))
+                }
+                st.dispatch("lookBack", 0)
                 st.dispatch("tab", 1)
                 st.inside = true
                 for i in 0..<40 {
@@ -2567,6 +2847,8 @@ private func currentKeyPermissionIssue() -> Int {
             print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")
             print("PASS: random quips — 100 built-in lines, one phrase per Return, file round-trip, empty list restores defaults")
             try StudioAndMotionChecks.verify()
+            try NewFeaturesChecks.verify()
+            print("PASS: KaelCat v1.3 companion modes, pointer guard, look draft, fox presets & self-update checks")
             return 0
         } catch {
             fputs("TEST FAILED: \(error)\n", stderr)

@@ -21,6 +21,13 @@ struct FrameInput {
     var toyReaction: Bool = false
     var demo: String = ""
     var resident: Int = 0
+    // Optional movement destination in local desktop pixels (used by classic tether
+    // and fixed stations). Cursor position x/y still drives gaze, petting and strikes.
+    var goalX: Double? = nil
+    var goalY: Double? = nil
+    var tether: Bool = false
+    var reach: Double = Pursuit.radius
+    var stationary: Bool = false
 }
 
 final class Kitten {
@@ -62,6 +69,7 @@ final class Kitten {
     // Pair/duet mode stored properties (used by Together extension)
 
     private var restAnchor = V.zero
+    private var moveAnchor = V.zero
     private var centerOfPlay = V.zero
     private var jumpFrom = V.zero
     private var jumpTo = V.zero
@@ -147,6 +155,7 @@ final class Kitten {
         path.reset(point)
         restRight = false
         restAnchor = point
+        moveAnchor = point
         shakes.clear(pixels, time)
         feet.reset()
         action = "idle"
@@ -577,6 +586,11 @@ final class Kitten {
         let inPetExit = touch <= 1.92
         let visibleGap = Pursuit.visible(point - path.center)
         let restMove = Pursuit.visible(point - restAnchor)
+        let usingGoal = (f.goalX != nil)
+        let movePoint = f.goalX.map { Kitten.plane(V($0, 0, f.goalY ?? f.y), unit) } ?? point
+        let moveGap = Pursuit.visible(movePoint - path.center)
+        let moveRestMove = Pursuit.visible(movePoint - moveAnchor)
+        let effGap = usingGoal ? moveGap : visibleGap
 
         let eventNow = f.grab || f.press != 0 || f.scroll != 0 || f.volume != 0
         let restingSleep = action == "sleep" || action == "lieDown"
@@ -588,12 +602,14 @@ final class Kitten {
         let inDeadzone = !f.fastRest && !eventNow && !idleQuirkPlaying && atRest && (
             (inPetZone && path.screenSpeed < 560) ||
             (hoverY < 26 && hoverY > -49 && abs(hoverX) < 40 && path.screenSpeed < 420) ||
-            (visibleGap < path.restRadius + 16 && restMove < 15 && path.screenSpeed < 180)
+            (effGap < path.restRadius + 16 && (usingGoal ? moveRestMove : restMove) < 15 && path.screenSpeed < 180)
         )
-        let sitWatch = !f.fastRest && (action == "sit" || action == "loading") && !eventNow && !idleQuirkPlaying && visibleGap < 96
-        let moved = f.fastRest
-            ? restMove > 2.5
-            : (restingSleep ? (!inPetZone && restMove > 34) : (!sitWatch && !inDeadzone && restMove > 2.5))
+        let sitWatch = !f.fastRest && (action == "sit" || action == "loading") && !eventNow && !idleQuirkPlaying && effGap < 96
+        let moved = usingGoal
+            ? (f.stationary ? (moveRestMove > 5.0) : (moveRestMove > 2.5 && effGap > path.restRadius * 0.55))
+            : (f.fastRest
+                ? restMove > 2.5
+                : (restingSleep ? (!inPetZone && restMove > 34) : (!sitWatch && !inDeadzone && restMove > 2.5)))
         // Tiny accidental mouse nudge while sleeping triggers a lazy ear-twitch & eye-slit peek without yanking awake!
         if !f.fastRest && restingSleep && !eventNow && restMove > 2.5 && restMove <= 34 && path.screenSpeed > 12 {
             sleepPeek = 1
@@ -603,6 +619,7 @@ final class Kitten {
 
         if moved || eventNow {
             restAnchor = point
+            moveAnchor = movePoint
             if action != "roll" { path.pivoting = false }
             if action != "pounce" && action != "startle" { manual = "" }
             if idleQuirkPlaying {
@@ -815,7 +832,7 @@ final class Kitten {
         // Start a chase from planted paws. Bringing the hips up takes a few
         // frames; allowing Follow to accelerate through them drags a seated cat.
         let lowRest = action == "sit" || action == "loading" || action == "idle"
-        if !f.fastRest && manual.isEmpty && visibleGap >= 96 && !willHold && lowRest && body.hips.y < 23 {
+        if !f.fastRest && manual.isEmpty && effGap >= 96 && !willHold && lowRest && body.hips.y < 23 {
             pause = 0
             path.pivoting = false
             change("rise", 0.18)
@@ -850,7 +867,9 @@ final class Kitten {
         }
         if rest > 0.5 && !standing && path.settled(watching) && !inPetZone && !sitWatch {
             standing = true
-            let goal = path.restDirection(left: 0, right: f.width / unit, top: 0, bottom: f.height / unit / Axes.below)
+            let goal = (f.tether || f.stationary)
+                ? ClassicGeometry.restFacing(centerX: movePoint.x, left: 0, right: f.width / unit)
+                : path.restDirection(left: 0, right: f.width / unit, top: 0, bottom: f.height / unit / Axes.below)
             if abs(Ease.delta(path.yaw - goal)) > 0.18 {
                 path.pivot(to: goal, rate: 95 / Pursuit.radius)
             }
@@ -864,7 +883,7 @@ final class Kitten {
         // Tier 3 (Run-up + optional Pounce): When the cursor is very far away, first sprint
         // to close into striking range, then probabilistically (energy-influenced ~35-65%)
         // pause-crouch and pounce right onto the cursor.
-        if !f.fastRest && !playing && !pouncing && !petting && !startling && !willHold &&
+        if !f.fastRest && !usingGoal && !playing && !pouncing && !petting && !startling && !willHold &&
             action != "roll" && action != "sleep" && action != "wake" &&
             manual.isEmpty && shakes.count < 2 {
             let preyToy = activeToy == Kitten.toyLaser || activeToy == Kitten.toyMouse
@@ -900,9 +919,15 @@ final class Kitten {
             approachActive = false
             runApproachTime = 0
         }
-        if f.fastRest { path.restRadius = Pursuit.radius }
-        var pursuer = point
-        if willHold { pursuer += V(0, 0, 7.5 / Axes.below) }
+        if f.tether {
+            path.restRadius = f.reach
+        } else if usingGoal {
+            path.restRadius = 8.0
+        } else if f.fastRest {
+            path.restRadius = Pursuit.radius
+        }
+        var pursuer = usingGoal ? movePoint : point
+        if willHold && !usingGoal { pursuer += V(0, 0, 7.5 / Axes.below) }
         let brake = shakes.count >= 2 || action == "purr360"
         if action == "purr360" {
             pursuer = centerOfPlay
@@ -918,7 +943,7 @@ final class Kitten {
         let holdStill = hug || action == "spinFall" || pouncing || petting || startling || rising || waking ||
             (!path.pivoting && watching && !eventNow && paw == 0 && calling < 0)
         let avoidBelow = !petting && !pouncing && action != "roll" && !playing
-        path.follow(pursuer, lead: brake ? .zero : path.velocity, dt: dt, freeze: holdStill, brake: brake, fastReturn: releaseTime > 0, avoidCursorBelow: avoidBelow)
+        path.follow(pursuer, lead: (brake || f.stationary) ? .zero : path.velocity, dt: dt, freeze: holdStill, brake: brake, fastReturn: releaseTime > 0, avoidCursorBelow: avoidBelow, tetherSteer: f.tether || usingGoal)
         if playing || pouncing || petting || startling || rising || action == "roll" || (!manual.isEmpty && manual != "stretch") {
             return
         }
@@ -1214,8 +1239,9 @@ final class Kitten {
         let unit = f.unit > 0 ? f.unit : 1
         let pixels = V(f.x, 0, f.y)
         let point = Kitten.plane(pixels, unit)
+        let goalPixels = f.goalX.map { V($0, 0, f.goalY ?? f.y) } ?? pixels
         if !initialized || f.reset {
-            reset(point, pixels, f.time)
+            reset(Kitten.plane(goalPixels, unit), goalPixels, f.time)
             dt = 0.016
         }
         step += dt

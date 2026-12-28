@@ -233,7 +233,7 @@ final class Pursuit {
         sideFallbackActive = false
     }
 
-    func follow(_ goal: V, lead: V, dt: Double, freeze: Bool, brake: Bool, fastReturn: Bool, avoidCursorBelow: Bool = true) {
+    func follow(_ goal: V, lead: V, dt: Double, freeze: Bool, brake: Bool, fastReturn: Bool, avoidCursorBelow: Bool = true, tetherSteer: Bool = false) {
         let origin = center
         if !freeze {
             let steps = max(1, Int(ceil(dt / 0.006)))
@@ -245,7 +245,9 @@ final class Pursuit {
                 let pace = Pursuit.visible(lead)
                 if reverse > 7 && pace > 110 && !brake && !pivoting { backing = true }
                 if pace < 70 || brake || ray.dot(lead) > 0.3 * Pursuit.radius * lead.length { backing = false }
-                var anticipation = lead * (0.045 + 0.060 * Ease.ramp(pace, 150, 420))
+                // Tether steering lands precisely on the leash target (no velocity overshoot)
+                // and brakes through sharp turns instead of galloping around a corner.
+                var anticipation = tetherSteer ? V.zero : lead * (0.045 + 0.060 * Ease.ramp(pace, 150, 420))
                 if anticipation.squared > Pursuit.radius * Pursuit.radius * 2.56 {
                     anticipation = anticipation.unit(.Z) * (1.6 * Pursuit.radius)
                 }
@@ -298,6 +300,10 @@ final class Pursuit {
                     let runCap = fastReturn ? 960 : Ease.mix(340, 980, Ease.ramp(outside, 90, 400))
                     var desiredSpeed = Ease.mix(walkCap, runCap, runBlend)
                     if runBlend > 0.12 { desiredSpeed = min(1060, desiredSpeed + pace * 0.16 * runBlend) }
+                    if tetherSteer {
+                        let headingErr = abs(Ease.delta(atan2(ray.x, ray.z) - yaw))
+                        desiredSpeed *= (1 - 0.70 * Ease.ramp(headingErr, 0.45, 2.3))
+                    }
                     let desiredVel = ray * (desiredSpeed / max(0.0001, distance))
                     let accelRate = fastReturn ? 30 : Ease.mix(16, 22, runBlend)
                     chaseVel = V.mix(chaseVel, desiredVel, Ease.follow(accelRate, h))

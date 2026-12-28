@@ -275,6 +275,7 @@ extension StudioWindow {
         let y = stage.height * 0.791 + CGFloat(8.0 * tanh((previewKitten.y - Double(stage.height) * 0.791) / 8.0))
         g.translateBy(x: x, y: y)
         g.scaleBy(x: u, y: u)
+        previewCat?.lookOverride = draftLook(for: selection.id)
         previewCat?.draw(g, selection.id, previewKitten.pose, now)
     
     }
@@ -458,10 +459,10 @@ extension StudioWindow {
         bar(
             g,
             Self.r(Self.rx, 82, Self.rw, 43),
-            [words.partners, words.pointer, words.actions, t("陪伴", "Care"), t("薪资", "Pay"), t("语音", "Voice"), words.settings],
+            [words.partners, words.pointer, words.actions, t("陪伴", "Care"), t("薪资", "Pay"), t("语音", "Voice"), words.settings, t("模式", "Modes")],
             activeTab,
             "tab",
-            13
+            11.5
         )
         switch activeTab {
         case 0: gallery(g)
@@ -471,6 +472,7 @@ extension StudioWindow {
         case 4: salaryPage(g)
         case 5: voicePage(g)
         case 6: options(g)
+        case 7: followPage(g)
         default: break
         }
         permissionBanner(g)

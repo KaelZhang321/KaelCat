@@ -19,7 +19,7 @@ enum FusionChecks {
 
     static func verify() throws {
         let list = gallery()
-        try check(list.count == 85 && AnimalBook.companionCount == 85, "animal gallery size \(list.count)")
+        try check(list.count == 88 && AnimalBook.companionCount == 88, "animal gallery size \(list.count)")
         try check(!AnimalBook.companionGroups.contains { $0.code == "milkfrog" } && AnimalBook.companionGroups.count + 1 <= 16, "companion groups clean and fit group bar")
         try check(list.allSatisfy { $0.isValid && $0.kind == Partner.cat }, "all gallery roles are valid animals")
         try check(!Partner.make(1, 0).isValid && !Partner.make(2, 40).isValid && !Partner.make(3, 0).isValid,
@@ -31,7 +31,7 @@ enum FusionChecks {
         }
         try check(Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid
                   && Partner.make(0, AnimalBook.honey).isValid && Partner.make(0, AnimalBook.mist).isValid
-                  && Partner.make(0, 85).isValid && !Partner.make(0, 89).isValid, "companion range")
+                  && Partner.make(0, 85).isValid && Partner.make(0, 89).isValid && Partner.make(0, 91).isValid && !Partner.make(0, 92).isValid, "companion range")
 
         let db = Roster()
         let copy = Roster()

@@ -105,6 +105,53 @@ final class GlobalInput {
         return mask
     }
 
+    // MARK: - System Pointer Shape Classification (no screen recording permission)
+
+    /// Pure mapping from AppKit cursor selector name to pointer kind (deterministic & unit-testable).
+    static func classifyCursorName(_ name: String, visible: Bool = true) -> PointerCursorKind {
+        if !visible { return .hidden }
+        switch name {
+        case "": return .unavailable
+        case "arrowCursor", "pointingHandCursor", "openHandCursor", "closedHandCursor":
+            return .normal
+        case "IBeamCursor", "IBeamCursorForVerticalLayout":
+            return .text
+        case "crosshairCursor", "resizeLeftCursor", "resizeRightCursor", "resizeUpCursor",
+             "resizeDownCursor", "resizeLeftRightCursor", "resizeUpDownCursor":
+            return .precision
+        default:
+            return .normal
+        }
+    }
+
+    private static func systemCursor(named selectorName: String) -> NSCursor? {
+        let sel = NSSelectorFromString(selectorName)
+        guard (NSCursor.self as AnyObject).responds(to: sel) else { return nil }
+        return (NSCursor.self as AnyObject).perform(sel)?.takeUnretainedValue() as? NSCursor
+    }
+
+    /// Classifies an NSCursor instance by matching the standard AppKit system cursor table.
+    static func classifySystemCursor(_ cursor: NSCursor?, visible: Bool = true) -> PointerCursorKind {
+        if !visible { return .hidden }
+        guard let c = cursor else { return .unavailable }
+        let names = [
+            "arrowCursor", "pointingHandCursor", "openHandCursor", "closedHandCursor",
+            "IBeamCursor", "IBeamCursorForVerticalLayout", "crosshairCursor",
+            "resizeLeftCursor", "resizeRightCursor", "resizeUpCursor", "resizeDownCursor",
+            "resizeLeftRightCursor", "resizeUpDownCursor"
+        ]
+        for name in names {
+            if let sample = systemCursor(named: name), sample === c || sample.isEqual(c) {
+                return classifyCursorName(name, visible: true)
+            }
+        }
+        return .normal
+    }
+
+    static func currentCursorKind() -> PointerCursorKind {
+        classifySystemCursor(NSCursor.currentSystem, visible: true)
+    }
+
     static func isOptionDown() -> Bool {
         return NSEvent.modifierFlags.contains(.option)
     }

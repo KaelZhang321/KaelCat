@@ -67,6 +67,13 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var vocabIntervalIndex: Int = 1
         var vocabPreviewWord: WordItem = WordItem(en: "perseverance", zh: "坚持不懈，毅力", phonetic: "/ˌpɜːsəˈvɪərəns/")
         var vocabProgressText: String = ""
+        var textPolicy: Int = 0
+        var pointerKeepClear: Bool = true
+        var pointerDragGuard: Bool = true
+        var clickMark: Bool = true
+        var autoCheckUpdates: Bool = true
+        var updateStatus: String = ""
+        var updateAvailable: Bool = false
     }
 
     // Callbacks (closures matching C# events)
@@ -127,6 +134,25 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onPauseToggled: (() -> Void)?
     var onQuitRequested: (() -> Void)?
     var onVisibilityChanged: ((Bool) -> Void)?
+    var onSpotPicked: ((Int, CGPoint) -> Void)?
+    var onPointerPolicyPicked: ((Int) -> Void)?
+    var onPointerKeepClearToggled: (() -> Void)?
+    var onPointerDragGuardToggled: (() -> Void)?
+    var onClickMarkToggled: (() -> Void)?
+    var onAutoCheckUpdatesToggled: (() -> Void)?
+    var onCheckUpdatesRequested: (() -> Void)?
+    var onOpenUpdateRequested: (() -> Void)?
+
+    // MARK: - Appearance Draft State (never touches Outfits.saved until saved)
+    struct LookDraftEdit {
+        var id: Int
+        var before: PetLook
+        var after: PetLook
+    }
+    var draftLooks: [PetLook] = []
+    var lookUndoStack: [LookDraftEdit] = []
+    var lookRedoStack: [LookDraftEdit] = []
+    private var spotPickTimer: Timer? = nil
 
     struct HitZone {
         var rect: CGRect
@@ -195,7 +221,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
     var dpi: CGFloat = 1.0
     var dark: Bool = false
-    static let tabCount = 7
+    static let tabCount = 8
     var activeTab: Int = 0 // 0 = Partners, 1 = Cursor, 2 = Actions, 3 = Companion, 4 = Settings
     var hoverTag: String = ""
     var hoverIndex: Int = -1
@@ -450,6 +476,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func dispose() {
+        spotPickTimer?.invalidate()
+        spotPickTimer = nil
         stopStageTimer()
         disposeArt()
         previewCat = nil
@@ -511,6 +539,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         words = Words(next.lang)
         refreshCustomThumb()
         drafts = book.slots
+        resetLookDraftBuffer()
         activeTab = 0
         hoverTag = ""
         pressedTag = ""
@@ -676,12 +705,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     func chooseId(_ id: Int) {
         family = 0
         drafts[0].kind = Partner.cat
-        drafts[0].spot = -1
         var candidate = drafts[0]
         candidate.id = id
         guard candidate.isValid else { return }
         drafts[0].id = id
         editingLook = false
+        resetLookDraftBuffer()
         colorPart = 0
         let ids = filteredIds()
         page = ids.firstIndex(of: id).map { max(0, $0 / 15) } ?? 0
@@ -871,17 +900,102 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func changedLook() {
-        previewCat = nil
-        onLooksChanged?()
+        // Draft edit only: update the stage preview without touching desktop Outfits or disk.
+        if previewCat == nil { previewCat = Cat(density: 3) }
+        previewCat?.lookOverride = draftLook(for: selection.id)
         invalidate()
     }
 
     var lookIndexValid: Bool { return selection.id >= 0 && selection.id < Outfits.saved.count }
 
+    var hasUnsavedLookChanges: Bool {
+        guard draftLooks.count == Outfits.saved.count else { return false }
+        for i in 0..<draftLooks.count where draftLooks[i] != Outfits.saved[i] { return true }
+        return false
+    }
+
+    func resetLookDraftBuffer() {
+        Outfits.ensureSize()
+        draftLooks = Outfits.saved
+        lookUndoStack.removeAll()
+        lookRedoStack.removeAll()
+        previewCat?.lookOverride = nil
+    }
+
+    func draftLook(for id: Int) -> PetLook {
+        if id >= 0 && id < draftLooks.count { return draftLooks[id] }
+        return id >= 0 && id < Outfits.saved.count ? Outfits.saved[id] : PetLook.original(id)
+    }
+
+    func editDraftLook(_ id: Int, _ mutate: (inout PetLook) -> Void) {
+        guard id >= 0 && id < Outfits.saved.count else { return }
+        if draftLooks.count != Outfits.saved.count { resetLookDraftBuffer() }
+        let before = draftLooks[id]
+        var next = before
+        mutate(&next)
+        guard next != before else { return }
+        draftLooks[id] = next
+        lookUndoStack.append(LookDraftEdit(id: id, before: before, after: next))
+        if lookUndoStack.count > 100 { lookUndoStack.removeFirst() }
+        lookRedoStack.removeAll()
+        changedLook()
+    }
+
+    func undoLookDraft() {
+        guard let last = lookUndoStack.popLast() else { return }
+        if last.id >= 0 && last.id < draftLooks.count {
+            draftLooks[last.id] = last.before
+            lookRedoStack.append(last)
+            changedLook()
+        }
+    }
+
+    func redoLookDraft() {
+        guard let last = lookRedoStack.popLast() else { return }
+        if last.id >= 0 && last.id < draftLooks.count {
+            draftLooks[last.id] = last.after
+            lookUndoStack.append(last)
+            changedLook()
+        }
+    }
+
+    func saveLookDraft() {
+        Outfits.ensureSize()
+        guard draftLooks.count == Outfits.saved.count else { return }
+        var changed = false
+        for i in 0..<draftLooks.count where draftLooks[i] != Outfits.saved[i] {
+            Outfits.saved[i] = draftLooks[i]
+            changed = true
+        }
+        lookUndoStack.removeAll()
+        lookRedoStack.removeAll()
+        previewCat?.lookOverride = nil
+        if changed { onLooksChanged?() }
+        badge(t("搭配已保存", "Look saved"), 2.0)
+        invalidate()
+    }
+
+    func randomizeDraftLook() {
+        guard lookIndexValid else { return }
+        let id = selection.id
+        let patterns = AnimalBook.patterns(id)
+        let irisChoices = [2, 9, 14, 15, 16, 17]
+        editDraftLook(id) { v in
+            v.printType = patterns.randomElement() ?? .natural
+            v[0] = 0xff000000 | Self.swatches[Int.random(in: 1..<Self.swatches.count)]
+            v[1] = Bool.random() ? 0 : (0xff000000 | Self.swatches[Int.random(in: 0...1)])
+            v[2] = 0xff000000 | Self.swatches[Int.random(in: 2..<9)]
+            v[3] = 0xff000000 | Self.swatches[irisChoices.randomElement() ?? 14]
+            v[4] = Bool.random() ? 0 : (0xff000000 | Self.swatches[Int.random(in: 2..<10)])
+            v.hat = Bool.random() && Double.random(in: 0...1) < 0.45 ? HatType(rawValue: Int.random(in: 1...4)) ?? .none : .none
+            v.collar = Double.random(in: 0...1) < 0.5 ? CollarType(rawValue: Int.random(in: 1...4)) ?? .none : .none
+        }
+    }
+
     func resetLook() {
         guard lookIndexValid else { return }
-        Outfits.saved[selection.id] = PetLook.original(selection.id)
-        changedLook()
+        let id = selection.id
+        editDraftLook(id) { v in v = PetLook.original(id) }
     }
 
 
@@ -977,25 +1091,23 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "role":
             chooseId(idx)
         case "lookEdit":
+            resetLookDraftBuffer()
             editingLook = true
             lookTab = 0
             colorPart = 0
-            previewCat = nil
             invalidate()
         case "lookBack":
             editingLook = false
-            previewCat = nil
+            resetLookDraftBuffer()
             invalidate()
         case "lookTab":
             guard idx >= 0 && idx < 3 else { return }
             lookTab = idx
-            if lookTab == 2 { resetLook() }
             invalidate()
         case "lookPrint":
             if let p = PrintType(rawValue: idx), lookIndexValid,
                AnimalBook.patterns(selection.id).contains(p) {
-                Outfits.saved[selection.id].printType = p
-                changedLook()
+                editDraftLook(selection.id) { $0.printType = p }
             }
         case "lookPart":
             guard idx >= 0 && idx < 9 else { return }
@@ -1003,29 +1115,36 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             invalidate()
         case "lookPaint":
             if lookIndexValid, colorPart >= 0 && colorPart < 9, idx >= 0, idx < Self.swatches.count {
-                Outfits.saved[selection.id][colorPart] = 0xff000000 | Self.swatches[idx]
-                changedLook()
+                let col = colorPart
+                editDraftLook(selection.id) { $0[col] = 0xff000000 | Self.swatches[idx] }
             }
         case "lookDefault":
             if lookIndexValid, colorPart >= 0 && (colorPart < 6 || colorPart == 8) {
-                Outfits.saved[selection.id][colorPart] = 0
-                changedLook()
+                let col = colorPart
+                editDraftLook(selection.id) { $0[col] = 0 }
             }
         case "lookHat":
             if lookIndexValid, let h = HatType(rawValue: idx) {
-                Outfits.saved[selection.id].hat = h
-                changedLook()
+                editDraftLook(selection.id) { $0.hat = h }
             }
         case "lookNeck":
             if lookIndexValid, let c = CollarType(rawValue: idx) {
-                Outfits.saved[selection.id].collar = c
-                changedLook()
+                editDraftLook(selection.id) { $0.collar = c }
             }
         case "lookLong":
             if lookIndexValid {
-                Outfits.saved[selection.id].long = idx == 1
-                changedLook()
+                editDraftLook(selection.id) { $0.long = idx == 1 }
             }
+        case "lookUndo":
+            undoLookDraft()
+        case "lookRedo":
+            redoLookDraft()
+        case "lookRandom":
+            randomizeDraftLook()
+        case "lookSave":
+            saveLookDraft()
+        case "resetLook", "lookResetDraft":
+            resetLook()
         case "random":
             let ids = filteredIds()
             let total = ids.count
@@ -1037,11 +1156,44 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             drafts[0].size = idx
             resetStage()
         case "place":
-            places.toggle()
-            invalidate()
+            applySpotSelection(drafts[0].spot == Partner.spotCustom ? Partner.spotSmart : Partner.spotCustom)
         case "spot":
-            drafts[0].spot = -1
-            places = false
+            applySpotSelection(idx >= -3 && idx <= 4 ? idx : Partner.spotSmart)
+        case "spotMode":
+            let map = [Partner.spotClassic, Partner.spotPlayful, Partner.spotSmart, Partner.spotCustom]
+            guard idx >= 0 && idx < map.count else { return }
+            applySpotSelection(map[idx])
+        case "spotCorner":
+            guard idx >= 0 && idx <= 3 else { return }
+            applySpotSelection(idx)
+        case "spotPick":
+            beginTimedSpotPick()
+        case "textPolicy":
+            guard idx >= 0 && idx <= 2 else { return }
+            current.textPolicy = idx
+            onPointerPolicyPicked?(idx)
+            invalidate()
+        case "pointerKeepClear":
+            current.pointerKeepClear.toggle()
+            onPointerKeepClearToggled?()
+            invalidate()
+        case "pointerDragGuard":
+            current.pointerDragGuard.toggle()
+            onPointerDragGuardToggled?()
+            invalidate()
+        case "clickMark":
+            current.clickMark.toggle()
+            onClickMarkToggled?()
+            invalidate()
+        case "autoUpdate":
+            current.autoCheckUpdates.toggle()
+            onAutoCheckUpdatesToggled?()
+            invalidate()
+        case "checkUpdate":
+            onCheckUpdatesRequested?()
+            invalidate()
+        case "openUpdate":
+            onOpenUpdateRequested?()
             invalidate()
         case "cat":
             doCat(idx)
@@ -1158,6 +1310,37 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             onLangPicked?(idx)
         default:
             break
+        }
+    }
+
+    func applySpotSelection(_ spot: Int, pin: CGPoint? = nil) {
+        let clampedSpot = max(Partner.spotClassic, min(Partner.spotCustom, spot))
+        drafts[0].spot = clampedSpot
+        if clampedSpot == Partner.spotCustom {
+            drafts[0].pin = pin ?? (drafts[0].pin == .zero ? GlobalInput.cursorTopLeft() : drafts[0].pin)
+        } else {
+            drafts[0].pin = .zero
+        }
+        onSpotPicked?(clampedSpot, drafts[0].pin)
+        badge(drafts[0].modeLabel(lang: current.lang), 2.2)
+        invalidate()
+    }
+
+    private func beginTimedSpotPick() {
+        spotPickTimer?.invalidate()
+        badge(t("3 秒后将鼠标停放到目标位置…", "Move mouse to target within 3s…"), 3.4)
+        if CommandLine.arguments.contains("--test") || ProcessInfo.processInfo.environment["KAELCAT_PORTRAIT_DIR"] != nil {
+            let pt = GlobalInput.cursorTopLeft()
+            applySpotSelection(Partner.spotCustom, pin: pt)
+            return
+        }
+        spotPickTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            let pt = GlobalInput.cursorTopLeft()
+            self.applySpotSelection(Partner.spotCustom, pin: pt)
+        }
+        if let timer = spotPickTimer {
+            RunLoop.main.add(timer, forMode: .common)
         }
     }
 

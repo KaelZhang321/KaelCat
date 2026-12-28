@@ -24,7 +24,8 @@ struct Partner: Equatable, Hashable {
     }
 
     var isValid: Bool {
-        guard kind == Partner.cat, size >= 0, size <= 2, spot == -1,
+        guard kind == Partner.cat, size >= 0, size <= 2,
+              spot >= Partner.spotClassic && spot <= Partner.spotCustom,
               pin.x.isFinite, pin.y.isFinite,
               abs(Int64(pin.x.rounded())) <= 1_000_000,
               abs(Int64(pin.y.rounded())) <= 1_000_000 else { return false }
@@ -58,8 +59,8 @@ final class Roster {
     func select(_ next: Partner) {
         guard next.kind == Partner.cat, next.isValid else { return }
         var clean = next
-        clean.spot = -1
-        clean.pin = .zero
+        clean.spot = max(Partner.spotClassic, min(Partner.spotCustom, clean.spot))
+        if clean.spot != Partner.spotCustom { clean.pin = .zero }
         if slots[0] == clean { active = 0; return }
         previous = slots[0]
         hasPrevious = true
@@ -137,8 +138,8 @@ final class Roster {
         if lines.count == 6, let p = Partner.tryRead(lines[5]), p.kind == Partner.cat {
             prev = p; hasPrev = true
         }
-        primary.spot = -1
-        primary.pin = .zero
+        primary.spot = max(Partner.spotClassic, min(Partner.spotCustom, primary.spot))
+        if primary.spot != Partner.spotCustom { primary.pin = .zero }
         slots = [primary] + extraCats
         levels = newLevels
         muted = header[2] == 1
