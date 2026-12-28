@@ -334,8 +334,12 @@ enum StudioAndMotionChecks {
         if phys.restLength < 90 || phys.restLength > 96 {
             throw MotionChecks.CheckError(message: "Yarn rest length not shortened by 1/3: \(phys.restLength)")
         }
-        if phys.ballCenter.y < home.y + 92 || phys.ballCenter.y > home.y + 112 || abs(phys.ballCenter.x - home.x) > 10 {
-            throw MotionChecks.CheckError(message: "Yarn ball did not hang straight down below cursor under gravity: \(phys.ballCenter)")
+        let homeA = phys.anchor(for: home)
+        if homeA.y - home.y < 18 || homeA.x - home.x < 7 {
+            throw MotionChecks.CheckError(message: "Yarn anchor must attach at cursor tail, not tip: \(homeA) vs \(home)")
+        }
+        if phys.ballCenter.y < homeA.y + phys.restLength * 0.96 || phys.ballCenter.y > homeA.y + phys.restLength * 1.06 || abs(phys.ballCenter.x - homeA.x) > 10 {
+            throw MotionChecks.CheckError(message: "Yarn ball did not hang straight down from cursor tail under gravity: \(phys.ballCenter) anchor=\(homeA)")
         }
 
         // Pendulum naturalness: after a sideways flick and stop, ball must swing past equilibrium

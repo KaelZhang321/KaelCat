@@ -41,8 +41,9 @@ final class YarnStringPhysics {
     var ballCenter: CGPoint { points[Self.nodeCount - 1] }
 
     func anchor(for pointer: CGPoint) -> CGPoint {
-        // Emerges just behind/below the pointer tip so it never covers the arrow tip.
-        CGPoint(x: pointer.x - 0.5, y: pointer.y + 7.5)
+        // Attach at the bottom TAIL of the macOS arrow cursor (+8.5pt right, +20pt below the tip),
+        // below the tail notch so the yarn hangs out of the arrow's back end rather than its tip.
+        CGPoint(x: pointer.x + 8.5, y: pointer.y + 20.0)
     }
 
     func reset(pointer: CGPoint) {
