@@ -330,8 +330,62 @@ enum StudioAndMotionChecks {
             phys.step(dt: 1.0 / 60.0, pointer: home, time: t)
         }
         try assertFiniteAndBounded(phys, anchorPtr: home, label: "settle")
-        if phys.ballCenter.y < home.y + 95 || phys.ballCenter.y > home.y + 180 {
-            throw MotionChecks.CheckError(message: "Yarn ball did not hang naturally below cursor: y=\(phys.ballCenter.y)")
+        // Shorter string: 1/3 shorter rest length (~92.9pt); hangs almost straight down under gravity.
+        if phys.restLength < 90 || phys.restLength > 96 {
+            throw MotionChecks.CheckError(message: "Yarn rest length not shortened by 1/3: \(phys.restLength)")
+        }
+        if phys.ballCenter.y < home.y + 92 || phys.ballCenter.y > home.y + 112 || abs(phys.ballCenter.x - home.x) > 10 {
+            throw MotionChecks.CheckError(message: "Yarn ball did not hang straight down below cursor under gravity: \(phys.ballCenter)")
+        }
+
+        // Pendulum naturalness: after a sideways flick and stop, ball must swing past equilibrium
+        // (overshoot) and oscillate with gradually decaying amplitude over several seconds.
+        do {
+            let pend = YarnStringPhysics()
+            pend.reset(pointer: home)
+            var tt = 0.0
+            for _ in 0..<120 {
+                tt += 1.0 / 60.0
+                pend.step(dt: 1.0 / 60.0, pointer: home, time: tt)
+            }
+            var fpos = home
+            for f in 0..<18 {
+                fpos.x += 10.0
+                tt += 1.0 / 60.0
+                pend.step(dt: 1.0 / 60.0, pointer: fpos, time: tt)
+            }
+            let stopAnchor = pend.anchor(for: fpos)
+            var maxOvershoot: Double = 0
+            var earlyPeak: Double = 0
+            var latePeak: Double = 0
+            for frame in 0..<480 {
+                tt += 1.0 / 60.0
+                pend.step(dt: 1.0 / 60.0, pointer: fpos, time: tt)
+                let rx = Double(pend.ballCenter.x - stopAnchor.x)
+                if rx > maxOvershoot { maxOvershoot = rx }
+                if frame < 90 && rx > earlyPeak { earlyPeak = rx }
+                if frame >= 180 && frame < 270 && abs(rx) > latePeak { latePeak = abs(rx) }
+            }
+            let finalDx = abs(Double(pend.ballCenter.x - stopAnchor.x))
+            if maxOvershoot < 10 {
+                throw MotionChecks.CheckError(message: "Yarn ball failed to swing past equilibrium like a pendulum (overshoot=\(maxOvershoot))")
+            }
+            if !(earlyPeak > latePeak * 1.5) {
+                throw MotionChecks.CheckError(message: "Yarn pendulum did not decay naturally (early=\(earlyPeak), late=\(latePeak))")
+            }
+            if finalDx > 12 || pend.ballCenter.y < stopAnchor.y + 80 {
+                throw MotionChecks.CheckError(message: "Yarn pendulum did not settle back down under gravity (dx=\(finalDx), y=\(pend.ballCenter.y))")
+            }
+        }
+
+        // Cat chases yarn ball when enabled (and not typing), real cursor otherwise.
+        let realP = CGPoint(x: 500, y: 400), ballP = CGPoint(x: 470, y: 495)
+        if AppController.catChasePointer(realPointer: realP, yarnActive: true, yarnBall: ballP, typingActive: false) != ballP {
+            throw MotionChecks.CheckError(message: "Cat did not switch target to yarn ball")
+        }
+        if AppController.catChasePointer(realPointer: realP, yarnActive: false, yarnBall: ballP, typingActive: false) != realP ||
+           AppController.catChasePointer(realPointer: realP, yarnActive: true, yarnBall: ballP, typingActive: true) != realP {
+            throw MotionChecks.CheckError(message: "Cat target override active when it should not be")
         }
 
         // Sweep right: ball should lag behind pointer due to inertia.

@@ -476,6 +476,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return CGPoint(x: x, y: y)
     }
 
+    /// Target the kitten chases: the trailing yarn ball when yarn string mode is on
+    /// (and the user is not typing), otherwise the real cursor (or typing anchor via typingAdjusted).
+    static func catChasePointer(realPointer: CGPoint, yarnActive: Bool, yarnBall: CGPoint, typingActive: Bool) -> CGPoint {
+        if yarnActive && !typingActive { return yarnBall }
+        return realPointer
+    }
+
     /// Applies typing companion mode to a frame sample. Returns the sample unchanged
     /// when the keyboard is idle.
     private func typingAdjusted(_ input: FrameSample, dt: Double) -> FrameSample {
@@ -1131,9 +1138,28 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         ready = true
 
-        // While the user is typing, the kitten plays a fixed distance above the cursor
-        // (leaving the text line clear); the real cursor still drives laser/toys below.
-        let pose = renderCat(typingAdjusted(liveInput, dt: liveInput.dt))
+        // Advance yarn string physics once from the REAL cursor before rendering the kitten.
+        let yarnStringActive = !paused && yarnStringEnabled && !studio.isVisible
+        if yarnStringActive {
+            if liveInput.reset {
+                yarnStringPhysics.reset(pointer: liveInput.pointer)
+            }
+            yarnStringPhysics.step(dt: liveInput.dt, pointer: liveInput.pointer, time: liveInput.time)
+        }
+
+        // While the user is typing, the kitten plays above the cursor (typingAdjusted).
+        // Otherwise, when yarn string mode is enabled, the kitten chases the yarn ball instead of the pointer.
+        var catSample = typingAdjusted(liveInput, dt: liveInput.dt)
+        catSample.pointer = AppController.catChasePointer(
+            realPointer: catSample.pointer,
+            yarnActive: yarnStringActive,
+            yarnBall: yarnStringPhysics.ballCenter,
+            typingActive: isTypingMode(now: liveInput.time)
+        )
+        if yarnStringActive && !isTypingMode(now: liveInput.time) {
+            catSample.grab = false
+        }
+        let pose = renderCat(catSample)
         if paused || !ready {
             yarnStringOverlay?.hideOverlay()
             return
@@ -1154,7 +1180,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             enabled: !paused && cursorToy != CursorToys.defaultId,
             hideFromCapture: hideFromCapture
         )
-        let yarnStringActive = !paused && yarnStringEnabled && !studio.isVisible
         if yarnStringActive {
             yarnStringOverlay?.step(
                 physics: yarnStringPhysics,
@@ -1162,7 +1187,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 dt: liveInput.dt,
                 time: liveInput.time,
                 enabled: true,
-                hideFromCapture: hideFromCapture
+                hideFromCapture: hideFromCapture,
+                advancePhysics: false
             )
         } else {
             yarnStringOverlay?.hideOverlay()

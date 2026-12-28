@@ -6,9 +6,11 @@ import Foundation
 /// Screen coordinates are top-left (y grows downward). Pure Foundation/CoreGraphics so it is headless-testable.
 final class YarnStringPhysics {
     static let nodeCount = 18
-    static let segmentLength: CGFloat = 8.2
+    // 2/3 of the original 8.2pt segment -> string is 1/3 shorter (~92.9pt rest length).
+    static let segmentLength: CGFloat = 8.2 * 2.0 / 3.0
     static let ballRadius: CGFloat = 13.5
-    static let gravity: CGFloat = 1380.0
+    // Strong enough gravity that the yarn ball hangs down naturally and swings like a pendulum.
+    static let gravity: CGFloat = 2400.0
 
     private(set) var points: [CGPoint]
     private var previous: [CGPoint]
@@ -26,7 +28,7 @@ final class YarnStringPhysics {
         previous = points
         inverseMass = (0..<n).map { i in
             if i == 0 { return 0 }
-            if i == n - 1 { return 0.30 } // heavier yarn ball at the tip drags and swings with momentum
+            if i == n - 1 { return 0.22 } // heavier yarn ball on a light string behaves as a pendulum bob
             return 1.0
         }
     }
@@ -81,20 +83,28 @@ final class YarnStringPhysics {
                             y: startAnchor.y + (newAnchor.y - startAnchor.y) * alpha)
             points[0] = a
 
-            // 1. Verlet integration with air drag.
+            // 1. Verlet integration with light air resistance (pendulum decays naturally over seconds,
+            // rather than losing almost all velocity in a fraction of a second).
             for i in 1..<Self.nodeCount {
-                let damping: CGFloat = i == last ? 0.986 : 0.992
+                let damping: CGFloat = i == last ? 0.9985 : 0.9988
                 let px = points[i].x
                 let py = points[i].y
-                let vx = (points[i].x - previous[i].x) * damping
-                let vy = (points[i].y - previous[i].y) * damping
+                var vx = (points[i].x - previous[i].x) * damping
+                var vy = (points[i].y - previous[i].y) * damping
+                // Clamp per-substep travel for numerical stability during extreme flicks.
+                let maxStep: CGFloat = 14.0
+                let vlen = sqrt(vx * vx + vy * vy)
+                if vlen > maxStep {
+                    vx *= maxStep / vlen
+                    vy *= maxStep / vlen
+                }
                 points[i] = CGPoint(x: px + vx, y: py + vy + gravityStep)
                 previous[i] = CGPoint(x: px, y: py)
             }
 
-            // 2. Iterative distance + light bend constraints (PBD).
-            let stiffness: CGFloat = 0.97
-            for _ in 0..<12 {
+            // 2. Iterative distance constraints (inextensible soft string; gravity shapes the catenary).
+            let stiffness: CGFloat = 0.94
+            for _ in 0..<8 {
                 points[0] = a
                 for i in 0..<last {
                     let p1 = points[i]
@@ -113,16 +123,16 @@ final class YarnStringPhysics {
                 }
             }
 
-            // 3. Soft anti-kink smoothing so the string forms graceful curves instead of sharp zig-zags.
+            // 3. Very light smoothing only to avoid sharp zig-zag kinks (keeps yarn flexible, not wiry).
             for i in 1..<last {
                 let midX = (points[i - 1].x + points[i + 1].x) * 0.5
                 let midY = (points[i - 1].y + points[i + 1].y) * 0.5
-                points[i] = CGPoint(x: points[i].x * 0.9 + midX * 0.1, y: points[i].y * 0.9 + midY * 0.1)
+                points[i] = CGPoint(x: points[i].x * 0.975 + midX * 0.025, y: points[i].y * 0.975 + midY * 0.025)
             }
 
-            // 4. Hard maximum reach from the cursor so the string can never stretch unreasonably.
+            // 4. Hard maximum reach from the anchor (string barely stretches, never rubber-bands).
             for i in 1..<Self.nodeCount {
-                let maxD = CGFloat(i) * rest * 1.12
+                let maxD = CGFloat(i) * rest * 1.06
                 let dx = points[i].x - a.x
                 let dy = points[i].y - a.y
                 let d = sqrt(dx * dx + dy * dy)
@@ -355,7 +365,7 @@ final class YarnStringOverlay {
         return buf
     }
 
-    func step(physics: YarnStringPhysics, anchorPoint: CGPoint, dt: Double, time: Double, enabled: Bool, hideFromCapture: Bool) {
+    func step(physics: YarnStringPhysics, anchorPoint: CGPoint, dt: Double, time: Double, enabled: Bool, hideFromCapture: Bool, advancePhysics: Bool = true) {
         guard enabled else {
             hideOverlay()
             return
@@ -363,9 +373,11 @@ final class YarnStringOverlay {
         if !affinityApplied || currentHide != hideFromCapture {
             setCaptureHide(hideFromCapture)
         }
-        physics.step(dt: dt, pointer: anchorPoint, time: time)
+        if advancePhysics {
+            physics.step(dt: dt, pointer: anchorPoint, time: time)
+        }
 
-        let pad: CGFloat = 26
+        let pad: CGFloat = 22
         let box = physics.boundingBox(padding: pad)
         var ox = floor(box.minX)
         var oy = floor(box.minY)

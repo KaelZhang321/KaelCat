@@ -516,11 +516,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         stageYarn.step(dt: dt, pointer: yarnAnchor, time: now)
         if family == 0 {
             let u = Double(kittenZoom)
+            let chasePoint = current.yarnString ? stageYarn.ballCenter : stagePointer
             let f = FrameInput(
                 time: now,
                 dt: dt,
-                x: inside ? max(83.0, min(277.0, Double(stagePointer.x))) : Double(stage.width) * 0.5 - 29.55 * u,
-                y: inside ? max(171.0, min(235.0, Double(stagePointer.y))) : Double(stage.height) * 0.791 + 11.07 * u,
+                x: inside ? max(83.0, min(277.0, Double(chasePoint.x))) : Double(stage.width) * 0.5 - 29.55 * u,
+                y: inside ? max(171.0, min(235.0, Double(chasePoint.y))) : Double(stage.height) * 0.791 + 11.07 * u,
                 width: Double(stage.width),
                 height: Double(stage.height),
                 unit: u,
