@@ -541,8 +541,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         studio.onPreviewSound = { [weak self] cat, id in
             guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
-            self.effects.setPartnerVoice(Effects.voiceKey(id))
-            self.effects.step(cat.state, self.elapsed(), Cat.usesChirp(id), cat.hit, cat.voice, cat.motionCue)
+            self.effects.partnerStep(id: id, state: cat.state, now: self.elapsed(), orange: Cat.usesChirp(id), hit: cat.hit, voice: cat.voice, motionCue: cat.motionCue)
         }
         studio.onFigureSound = { [weak self] cue in
             guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
@@ -1109,8 +1108,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pose = renderCat(typingAdjusted(liveInput, dt: liveInput.dt))
         if paused || !ready { return }
 
-        effects.setPartnerVoice(Effects.voiceKey(coat))
-        effects.step(pose.state, liveInput.time, Cat.usesChirp(coat), pose.hit, pose.voice, pose.motionCue)
+        effects.partnerStep(id: coat, state: pose.state, now: liveInput.time, orange: Cat.usesChirp(coat), hit: pose.hit, voice: pose.voice, motionCue: pose.motionCue)
 
         let laserActive = !paused && cursorToy == CursorToys.laser && laserTrail
         laserOverlay?.step(
@@ -1669,6 +1667,38 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let moved = SmartSpace.bestAnchor(pointer: probePtr, workArea: probeArea, keepOut: [blocker], preferredDistance: 88)
             precondition(moved != clear && !SmartSpace.footprint(at: moved).intersects(blocker), "SmartSpace failed to dodge a keep-out banner")
             precondition(moved.y < probePtr.y - 20, "SmartSpace dropped anchor below the cursor line")
+            do {
+                let bankTest = Effects(testing: true)
+                try bankTest.setVolumeValidating(35)
+                for sampleId in [16, 20, 22, 34, 63, 80, 82] {
+                    let source = Effects.voiceKey(sampleId)
+                    let spec: [(String, Int, Bool, String?)] = [
+                        ("meow", 0, true, nil), ("walk", 0, false, nil), ("pawLeft", 1, false, nil),
+                        ("knead", 0, false, nil), ("wash", 0, false, "rub"), ("pet", 0, false, nil),
+                        ("sleep", 0, false, nil), ("roll", 0, false, nil)
+                    ]
+                    var t = 100.0
+                    for (st, h, v, cue) in spec {
+                        bankTest.tested.removeAll()
+                        bankTest.partnerStep(id: sampleId, state: st, now: t, orange: false, hit: h, voice: v, motionCue: cue)
+                        t += 1.3
+                    }
+                    _ = source
+                    precondition(bankTest.volume == 35 && bankTest.validationErrors.isEmpty, "layered sound bank failed validation for coat \(sampleId)")
+                }
+                // Direct clip presence check across all expected @ layers
+                let layerCheck = Effects(testing: true)
+                try layerCheck.setVolumeValidating(35)
+                layerCheck.tested.removeAll()
+                layerCheck.partnerStep(id: 18, state: "meow", now: 10, orange: false, hit: 0, voice: true, motionCue: nil)
+                precondition(layerCheck.tested.contains("@reply"), "species voice did not route to layered @reply: \(layerCheck.tested)")
+                layerCheck.tested.removeAll()
+                layerCheck.partnerStep(id: 18, state: "purr360", now: 12, orange: false, hit: 0, voice: false, motionCue: nil)
+                precondition(layerCheck.tested.contains("@happy"), "species purr360 did not route to @happy")
+                // Restore default cat profile afterwards.
+                layerCheck.partnerStep(id: 0, state: "idle", now: 20, orange: false, hit: 0, voice: true, motionCue: nil)
+                precondition(layerCheck.tested.contains("meow"), "cat voice did not restore original meow")
+            }
             print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")
             print("PASS: random quips — 100 built-in lines, one phrase per Return, file round-trip, empty list restores defaults")
             return 0

@@ -48,6 +48,12 @@ final class Effects {
     private var pendingName = ""
 
     private var partnerVoice = "cat"
+    private var partnerCoat: Int = -1
+    private var partnerBankKey: String = ""
+    private var performing: String = ""
+    private var lastCue: String = ""
+    private var lastFootstep: Double = -10
+    private var rawPartnerCache: [String: Data] = [:]
     private var previous = ""
     private var playing = ""
     private var lastPat: Double = -1.0
@@ -217,6 +223,7 @@ final class Effects {
         defer { condition.unlock() }
 
         players.removeAll(keepingCapacity: true)
+        partnerBankKey = ""
         validationErrors.removeAll(keepingCapacity: true)
         volume = clamped
         if clamped == 0 {
@@ -241,6 +248,7 @@ final class Effects {
         defer { condition.unlock() }
 
         players.removeAll(keepingCapacity: true)
+        partnerBankKey = ""
         validationErrors.removeAll(keepingCapacity: true)
         volume = clamped
         if clamped == 0 {
@@ -265,37 +273,81 @@ final class Effects {
         return players.count
     }
 
-    private func hasClip(_ name: String) -> Bool {
-        condition.lock()
-        defer { condition.unlock() }
-        return players[name] != nil || volume == 0
-    }
+    private func voiceBankActive() -> Bool { partnerVoice != "cat" }
 
-    /// Switches the active companion's species voice; resets cooldowns like upstream ChooseVoice.
-    func setPartnerVoice(_ key: String) {
+    /// Switches the active companion's species voice; rebuilds the layered sound bank when needed.
+    func setPartnerVoice(coat id: Int) {
+        let key = Effects.voiceKey(id)
         condition.lock()
-        let changed = key != partnerVoice
+        let changed = key != partnerVoice || id != partnerCoat
         if changed {
             partnerVoice = key
+            partnerCoat = id
             lastVoice = -10.0
             lastPat = -10.0
             lastSleep = -10.0
+            lastFootstep = -10.0
+        }
+        let wantBank = key != "cat" && volume > 0
+        let cacheKey = "\(key):\(volume)"
+        var bankToInstall: [String: Data] = [:]
+        if wantBank && partnerBankKey != cacheKey {
+            let sampleName = "pal-" + key
+            if rawPartnerCache[sampleName] == nil {
+                rawPartnerCache[sampleName] = try? Effects.loadAndScaleClip(name: sampleName, level: 35)
+            }
+            if let sampleData = rawPartnerCache[sampleName],
+               let popData = (try? Effects.loadAndScaleClip(name: "pop", level: 35)) ?? nil {
+                bankToInstall = PartnerSoundBank.buildBank(source: key, sampleData: sampleData, popData: popData, volume: volume)
+                for (k2, v2) in bankToInstall { players[k2] = v2 }
+                partnerBankKey = cacheKey
+            }
+        } else if !wantBank {
+            // Strip any stale species layers left in the player dictionary.
+            for k2 in Array(players.keys) where k2.hasPrefix("@") { players.removeValue(forKey: k2) }
+            partnerBankKey = ""
         }
         condition.unlock()
+        _ = bankToInstall
         if changed { stop() }
+    }
+
+    private func resolveClip(_ name: String) -> String {
+        guard voiceBankActive() else { return name }
+        let mapped: String
+        switch name {
+        case "meow": mapped = "@reply"
+        case "chirp": mapped = performing == "wake" ? "@rise" : "@reply"
+        case "pat": mapped = "@left"
+        case "tap": mapped = "@right"
+        case "both": mapped = "@double"
+        case "sleep": mapped = "@nap"
+        case "purr": mapped = performing == "purr360" ? "@happy" : (performing == "knead" ? "@rub" : "@love")
+        case "roll": mapped = "@over"
+        case "fall": mapped = "@dizzy"
+        case "drop": mapped = "@land"
+        case "rub": mapped = performing == "wake" ? "@rise" : "@wash"
+        default: mapped = "@" + name
+        }
+        condition.lock()
+        let exists = players[mapped] != nil
+        condition.unlock()
+        return exists ? mapped : name
     }
 
     /// Plays a named sound cue (or records it into `tested` in silent `--test` mode).
     func play(_ name: String) {
         if volume == 0 { return }
+        lastCue = name
+        let resolved = resolveClip(name)
         if silent {
-            tested.insert(name)
+            tested.insert(resolved)
             return
         }
-        playing = name
+        playing = resolved
         condition.lock()
         pendingOp = 1
-        pendingName = name
+        pendingName = resolved
         hasWork = true
         condition.signal()
         condition.unlock()
@@ -304,8 +356,9 @@ final class Effects {
     /// Exact 1:1 port of `Effects.Step(string state, double now, bool orange, int hit, bool voice, string motionCue)`.
     func step(state: String, now: Double, orange: Bool, hit: Int, voice: Bool, motionCue: String?) {
         var triggerVoice = voice
+        performing = state
         if state != previous {
-            if playing == "sleep" || playing == "purr" || playing == "roll" {
+            if lastCue == "sleep" || lastCue == "purr" || lastCue == "roll" {
                 stop()
             }
             if previous == "stretch" && state != "spinFall" {
@@ -343,21 +396,31 @@ final class Effects {
         }
         if triggerVoice && now - lastVoice > 0.52 {
             lastVoice = now
-            let voice = partnerVoice
-            if voice == "cat" {
-                play(orange ? "chirp" : "meow")
-            } else if voice == "panda" {
-                play(hasClip("pal-panda") ? "pal-panda" : (orange ? "chirp" : "meow"))
-            } else {
-                let key = "pal-" + voice
-                play(hasClip(key) ? key : (orange ? "chirp" : "meow"))
-            }
+            play(orange ? "chirp" : "meow")
         }
     }
 
     /// Unlabeled convenience overload matching C# call sites (`effects.step(state, now, orange, hit, voice, motionCue)`).
     func step(_ state: String, _ now: Double, _ orange: Bool, _ hit: Int, _ voice: Bool, _ motionCue: String?) {
         step(state: state, now: now, orange: orange, hit: hit, voice: voice, motionCue: motionCue)
+    }
+
+    /// Species-aware step with paw-step foley cadence and layered cue routing.
+    func partnerStep(id: Int, state: String, now: Double, orange: Bool, hit: Int, voice: Bool, motionCue: String?) {
+        setPartnerVoice(coat: id)
+        let wasWalking = previous == "walk" || previous == "run"
+        step(state: state, now: now, orange: orange, hit: hit, voice: voice, motionCue: motionCue)
+        let walking = state == "walk" || state == "run"
+        if walking && voiceBankActive() && hit == 0 && !voice && motionCue == nil {
+            let profile = PartnerSoundBank.SurfaceProfile.of(partnerVoice)
+            let interval = max(0.14, profile.interval * 1.6)
+            if now - lastFootstep >= interval || !wasWalking {
+                if now - lastFootstep >= 0.08 || !wasWalking {
+                    lastFootstep = now
+                    play("step")
+                }
+            }
+        }
     }
 
     /// Alias for `step(...)`.
