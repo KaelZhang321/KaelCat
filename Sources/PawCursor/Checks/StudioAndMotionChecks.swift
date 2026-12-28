@@ -811,6 +811,7 @@ enum StudioAndMotionChecks {
     }
 
     static func verify() throws {
+        try verifyPlayfulInteractions()
         try verifySpeciesMotion()
         print("PASS: species motion parity sweep (all gallery animals, 16+ actions, swipes, PandaMotion)")
         fflush(stdout)
@@ -857,5 +858,111 @@ enum StudioAndMotionChecks {
         try verifyStudioCrashPaths()
         print("PASS: Studio mode/tab/page switching stress (60,000 random ops + family/page-next sequences, zero crashes)")
         fflush(stdout)
+    }
+
+    private static func verifyPlayfulInteractions() throws {
+        // 1. Mouse circle spin followed by stop emits once, then latches.
+        do {
+            var tracker = MouseGestureTracker()
+            var fired = 0
+            var t = 0.0
+            let dt = 1.0 / 60.0
+            // settle
+            for _ in 0..<30 { t += dt; _ = tracker.step(now: t, point: CGPoint(x: 300, y: 300)) }
+            // 2.6 turns over 1.2s radius 60pt
+            let totalAngle = 2.0 * Double.pi * 2.6
+            for i in 0...72 {
+                t += 1.2 / 72.0
+                let a = Double(i) / 72.0 * totalAngle
+                let pt = CGPoint(x: 300 + 60 * cos(a), y: 300 + 60 * sin(a))
+                if case .circleSpinStop = tracker.step(now: t, point: pt) { fired += 1 }
+            }
+            // stop and hold 0.8s
+            for _ in 0..<48 {
+                t += dt
+                if case .circleSpinStop = tracker.step(now: t, point: CGPoint(x: 300, y: 360)) { fired += 1 }
+            }
+            if fired != 1 {
+                throw MotionChecks.CheckError(message: "Circle spin + stop should emit exactly once, got \(fired)")
+            }
+        }
+        // 2. Straight line or scribble should NOT trigger circle faint.
+        do {
+            var straight = MouseGestureTracker()
+            var t = 0.0, evCount = 0
+            for i in 0..<120 {
+                t += 1.0 / 60.0
+                let x = i < 60 ? 100.0 + Double(i) * 4.0 : 340.0
+                if case .circleSpinStop? = straight.step(now: t, point: CGPoint(x: x, y: 300)) { evCount += 1 }
+            }
+            if evCount != 0 { throw MotionChecks.CheckError(message: "Straight motion falsely triggered circleSpinStop") }
+        }
+        // 3. Rapid horizontal shake emits mouseShake.
+        do {
+            var sh = MouseGestureTracker()
+            var t = 0.0, shakes = 0
+            for i in 0..<60 {
+                t += 1.0 / 60.0
+                let x = 400.0 + (i % 4 < 2 ? -60.0 : 60.0)
+                if case .mouseShake? = sh.step(now: t, point: CGPoint(x: x, y: 300)) { shakes += 1 }
+            }
+            if shakes < 1 { throw MotionChecks.CheckError(message: "Rapid shake failed to trigger mouseShake") }
+        }
+        // 4. New poses finite & expressive.
+        for fn: (Double) -> Posture in [Moves.dizzyFaint, Moves.humph, Moves.taunt] {
+            for u in stride(from: 0.0, through: 1.0, by: 0.05) {
+                let p = fn(Double(u))
+                let vals = [p.head.x, p.head.y, p.chest.y, p.roll, p.look.x, p.look.z, p.dizzy, p.stars]
+                if vals.contains(where: { !$0.isFinite }) {
+                    throw MotionChecks.CheckError(message: "New pose produced non-finite Posture fields")
+                }
+            }
+        }
+        let flatP = Moves.dizzyFaint(0.55)
+        if flatP.stars < 0.6 || flatP.dizzy < 0.4 {
+            throw MotionChecks.CheckError(message: "dizzyFaint flat phase missing stars/dizzy expression")
+        }
+        let hP = Moves.humph(0.4)
+        if abs(hP.look.x) < 0.3 {
+            throw MotionChecks.CheckError(message: "humph pose missing head turn away")
+        }
+        // 5. Kitten runs dizzyFaint via demo input and recovers cleanly.
+        do {
+            let cat = Kitten()
+            var t = 10.0
+            for i in 0..<420 {
+                t += 1.0 / 60.0
+                var sample = FrameInput()
+                sample.time = t
+                sample.dt = 1.0 / 60.0
+                sample.width = 1920
+                sample.height = 1080
+                sample.unit = 1.16
+                sample.x = 600
+                sample.y = 800
+                sample.demo = (i == 30) ? "dizzyFaint" : ""
+                cat.step(sample)
+            }
+            if cat.state == "dizzyFaint" {
+                throw MotionChecks.CheckError(message: "Kitten stayed stuck in dizzyFaint after duration")
+            }
+        }
+        // 6. Studio action tab has tsundere toggle & preview buttons without overlap.
+        let st = StudioWindow()
+        var s2 = StudioWindow.State()
+        st.syncState(s2)
+        st.dispatch("tab", 2)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        for tag in ["tsundere", "previewDizzy", "previewHumph"] {
+            if !st.zones.contains(where: { $0.tag == tag }) {
+                throw MotionChecks.CheckError(message: "Actions tab missing \(tag) zone")
+            }
+        }
+        var gotDesktop = ""
+        st.onDesktopDemoRequested = { gotDesktop = $0 }
+        st.dispatch("previewDizzy", 0)
+        if gotDesktop != "dizzyFaint" {
+            throw MotionChecks.CheckError(message: "previewDizzy did not request desktop dizzyFaint demo")
+        }
     }
 }

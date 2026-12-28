@@ -111,6 +111,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var reminderLines: [String] = HealthReminders.defaultLines
     private let reminderScheduler = ReminderScheduler()
     private var reminderBubble: QuipBubble?
+    private var featureBubble: QuipBubble?
+    private var featureText: String? = nil
+    private var featureBadge: String = ""
+    private var featureStart: Double = 0
+    private var featureDuration: Double = 0
+    private var featurePriority: Int = 0
+    private var tsundereEnabled: Bool = true
+    private var tsundereTracker = MouseGestureTracker()
+    private var lastTsundereAt: Double = -1000
+    private var pokeTimes: [Double] = []
     private var currentReminder: String? = nil
     private var reminderStart: Double = 0
     private var reminderDuration: Double = 6.0
@@ -214,6 +224,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         yarnStringOverlay = YarnStringOverlay()
         quipBubble = QuipBubble()
         reminderBubble = QuipBubble()
+        featureBubble = QuipBubble()
 
         connectPartners()
         loadOptions()
@@ -282,6 +293,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         quipBubble = nil
         reminderBubble?.dispose()
         reminderBubble = nil
+        featureBubble?.dispose()
+        featureBubble = nil
         studio.dispose()
         effects.dispose()
         Pocket.Art.release()
@@ -732,6 +745,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onTsundereToggled = { [weak self] in
+            guard let self else { return }
+            self.tsundereEnabled.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onDesktopDemoRequested = { [weak self] action in
+            guard let self, !action.isEmpty else { return }
+            self.demo = action
+        }
         studio.onOpenInputMonitoringRequested = { [weak self] in
             guard let self else { return }
             if self.currentKeyPermissionIssue() != 0 {
@@ -859,7 +882,8 @@ private func currentKeyPermissionIssue() -> Int {
             quipCooldown: quipCooldownIndex,
             moodEnabled: moodEnabled,
             moodLabel: moodEnabled ? mood.label(lang: lang) : tStr("心情陪伴已关闭", "Mood mode off"),
-            keyPermIssue: currentKeyPermissionIssue()
+            keyPermIssue: currentKeyPermissionIssue(),
+            tsundereEnabled: tsundereEnabled
         )
     }
 
@@ -967,7 +991,8 @@ private func currentKeyPermissionIssue() -> Int {
                 String(quipCooldownIndex),
                 reminderEnabled ? "1" : "0",
                 String(reminderIntervalIndex),
-                moodEnabled ? "1" : "0"
+                moodEnabled ? "1" : "0",
+                tsundereEnabled ? "1" : "0"
             ].joined(separator: ",")
             let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
             try Roster.atomicWrite(file: configFile, text: body)
@@ -1016,6 +1041,7 @@ private func currentKeyPermissionIssue() -> Int {
                     if vals.count >= 22 { reminderEnabled = vals[21] != 0 }
                     if vals.count >= 23, vals[22] >= 0, vals[22] <= 3 { reminderIntervalIndex = vals[22] }
                     if vals.count >= 24 { moodEnabled = vals[23] != 0 }
+                    if vals.count >= 25 { tsundereEnabled = vals[24] != 0 }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1395,6 +1421,46 @@ private func currentKeyPermissionIssue() -> Int {
             }
         }
 
+        // Tsundere / mouse-gesture interactions: spin circles then stop -> faint + stubborn quip;
+        // rapid shake -> humph; rapid repeated pokes near cat -> taunt.
+        var tsundereDemo: String? = nil
+        if tsundereEnabled && !reduceMotion && !typingNow && !playEngaged {
+            let ev = tsundereTracker.step(now: liveInput.time, point: liveInput.pointer)
+            if liveInput.time - lastTsundereAt >= 35 {
+                switch ev {
+                case .circleSpinStop:
+                    tsundereDemo = "dizzyFaint"
+                    presentFeatureCard(text: TsundereLines.dizzy.randomElement() ?? "我才没晕。", badge: tsundereBadge(), duration: 5.6, priority: 1, now: liveInput.time)
+                    lastTsundereAt = liveInput.time
+                case .mouseShake:
+                    tsundereDemo = "humph"
+                    presentFeatureCard(text: TsundereLines.shake.randomElement() ?? "别晃了。", badge: tsundereBadge(), duration: 4.8, priority: 1, now: liveInput.time)
+                    lastTsundereAt = liveInput.time
+                case nil:
+                    break
+                }
+            }
+        } else {
+            tsundereTracker.reset()
+        }
+        // Poke counter (rapid clicks near the cat).
+        do {
+            pokeTimes.removeAll { liveInput.time - $0 > 2.0 }
+            let catPt = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi - 20 * CGFloat(scale))
+            if (liveInput.raw & 1) != 0 && hypot(liveInput.pointer.x - catPt.x, liveInput.pointer.y - catPt.y) <= 62 {
+                pokeTimes.append(liveInput.time)
+            }
+            if tsundereEnabled && !reduceMotion && !typingNow && !playEngaged && pokeTimes.count >= 5 && liveInput.time - lastTsundereAt >= 35 {
+                pokeTimes.removeAll()
+                tsundereDemo = "taunt"
+                presentFeatureCard(text: TsundereLines.poke.randomElement() ?? "哼。", badge: tsundereBadge(), duration: 4.8, priority: 1, now: liveInput.time)
+                lastTsundereAt = liveInput.time
+            }
+        }
+        if let td = tsundereDemo {
+            if catSample.press == 0 && catSample.grab == false { catSample.demo = td }
+        }
+
         if let demoAction = pendingReminderDemo {
             if catSample.press == 0 && !typingNow { catSample.demo = demoAction }
             pendingReminderDemo = nil
@@ -1453,6 +1519,8 @@ private func currentKeyPermissionIssue() -> Int {
         }
         updateQuip(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
         updateReminder(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
+        updateFeatureCard(now: liveInput.time)
+        updateSalaryAndVocab(nowWall: Date().timeIntervalSince1970)
 
         if liveInput.time > raiseTime && !studio.isVisible && pose.state != "roll" {
             catOverlay?.raiseToTop()
@@ -1613,7 +1681,7 @@ private func currentKeyPermissionIssue() -> Int {
         let pool = activeQuipLines
         // Return-triggered bubbles stay visible while the user types (kitten floats above text anyway).
         let keepWhileTyping = quipTriggerMode == 1 && quipTriggeredByReturn && currentQuip != nil
-        if currentReminder != nil || !quipsEnabled || reduceMotion || (typing && !keepWhileTyping) || paused || pool.isEmpty {
+        if currentReminder != nil || featureText != nil || !quipsEnabled || reduceMotion || (typing && !keepWhileTyping) || paused || pool.isEmpty {
             if currentQuip != nil {
                 currentQuip = nil
                 quipTriggeredByReturn = false
@@ -1684,6 +1752,56 @@ private func currentKeyPermissionIssue() -> Int {
     private func clearReminder() {
         currentReminder = nil
         reminderBubble?.hide()
+    }
+
+    private func updateSalaryAndVocab(nowWall: Double) {}
+
+    private func tsundereBadge() -> String { lang <= 1 ? "嘴硬" : "Tsundere" }
+
+    func presentFeatureCard(text: String, badge: String, duration: Double, priority: Int, now: Double) {
+        guard !testMode else { return }
+        if currentReminder != nil && priority < 4 { return }
+        if featureText != nil && now - featureStart < featureDuration - 1.0 && priority < featurePriority { return }
+        featureText = text
+        featureBadge = badge
+        featureStart = now
+        featureDuration = duration
+        featurePriority = priority
+        if currentQuip != nil {
+            currentQuip = nil
+            quipBubble?.hide()
+        }
+    }
+
+    private func clearFeatureCard() {
+        featureText = nil
+        featureBubble?.hide()
+    }
+
+    private func updateFeatureCard(now: Double) {
+        guard !testMode, let bubble = featureBubble else { return }
+        guard let text = featureText else { bubble.hide(); return }
+        let t = now - featureStart
+        if currentReminder != nil || t >= featureDuration || paused || studio.isVisible {
+            clearFeatureCard()
+            return
+        }
+        let fadeIn = 0.22, fadeOut = 0.5
+        var alpha = 1.0
+        if t < fadeIn { alpha = Ease.smooth(t / fadeIn) }
+        else if t > featureDuration - fadeOut { alpha = max(0, Ease.smooth((featureDuration - t) / fadeOut)) }
+        let pop = 0.84 + 0.16 * Ease.smooth(min(1, max(0, t / 0.26)))
+        let anchorX = area.minX + CGFloat(kitten.x) / dpi
+        let anchorY = area.minY + CGFloat(kitten.y) / dpi - 112 * CGFloat(scale)
+        bubble.present(
+            text: text,
+            badge: featureBadge,
+            anchor: CGPoint(x: anchorX, y: anchorY),
+            alpha: alpha,
+            scale: pop,
+            screen: area,
+            hideFromCapture: hideFromCapture
+        )
     }
 
     private func updateReminder(now: Double, typing: Bool) {

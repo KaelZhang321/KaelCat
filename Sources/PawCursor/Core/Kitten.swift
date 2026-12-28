@@ -286,7 +286,7 @@ final class Kitten {
                 calling = -1; queued = 0
             }
             if action == "roll" || action == "wake" || action == "pounce" || action == "purr360" ||
-               action == "spinFall" || action == "startle" || action == "pet" || action == "knead" || body.groom != 0 ||
+               action == "spinFall" || action == "startle" || action == "pet" || action == "knead" || action == "dizzyFaint" || body.groom != 0 ||
                ((action == "sleep" || action == "lieDown") && f.demo != "wake") {
                 nextDemo = f.demo
                 f.demo = ""
@@ -367,6 +367,9 @@ final class Kitten {
         case "lieDown": duration = 2.1
         case "sleep": duration = 4.3
         case "stretch": duration = 2.4
+        case "dizzyFaint": duration = 3.8
+        case "humph": duration = 2.4
+        case "taunt": duration = 2.6
         default: duration = 3.0
         }
         fastWake = false
@@ -623,6 +626,8 @@ final class Kitten {
             if manual == "sleep" {
                 fastWake = false
                 change("wake", 0.15)
+            } else if manual == "dizzyFaint" || manual == "humph" || manual == "taunt" {
+                change("sit", 0.26)
             }
             manual = ""
             if idleQuirkPlaying {
@@ -1037,6 +1042,12 @@ final class Kitten {
             return Moves.pet(petPhase, lean: restRight ? -petLean : petLean, sitting: petWasSitting)
         case "startle":
             return Moves.startle(Ease.limit(age / 0.58))
+        case "dizzyFaint":
+            return Moves.dizzyFaint(Ease.limit(age / 3.8))
+        case "humph":
+            return Moves.humph(Ease.limit(age / 2.4))
+        case "taunt":
+            return Moves.taunt(Ease.limit(age / 2.6))
         default:
             return Moves.idle(age)
         }

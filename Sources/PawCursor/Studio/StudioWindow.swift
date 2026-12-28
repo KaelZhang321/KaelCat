@@ -54,6 +54,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var moodEnabled: Bool = true
         var moodLabel: String = ""
         var keyPermIssue: Int = 0 // 0 ok, 1 not granted, 2 granted but monitor inactive (stale entry after re-sign)
+        var tsundereEnabled: Bool = true
     }
 
     // Callbacks (closures matching C# events)
@@ -83,6 +84,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onQuipTriggerPicked: ((Int) -> Void)?
     var onQuipCooldownPicked: ((Int) -> Void)?
     var onMoodToggled: (() -> Void)?
+    var onTsundereToggled: (() -> Void)?
+    var onDesktopDemoRequested: ((String) -> Void)?
     var onOpenInputMonitoringRequested: (() -> Void)?
     var onStudioLiveTick: ((Double) -> Void)?
     var onLooksChanged: (() -> Void)?
@@ -1098,6 +1101,16 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "quipCooldown":
             guard idx >= 0 && idx < 4 else { return }
             onQuipCooldownPicked?(idx)
+        case "tsundere":
+            onTsundereToggled?()
+        case "previewDizzy":
+            queuedPreviewDemo = "dizzyFaint"
+            badge(current.lang <= 1 ? "转圈晕倒" : "Dizzy faint", 3.8)
+            onDesktopDemoRequested?("dizzyFaint")
+        case "previewHumph":
+            queuedPreviewDemo = "humph"
+            badge(current.lang <= 1 ? "傲娇扭头" : "Tsundere humph", 2.4)
+            onDesktopDemoRequested?("humph")
         case "moodEnabled":
             onMoodToggled?()
         case "keyPermFix":

@@ -242,7 +242,7 @@ extension StudioWindow {
                 let key = moves[i]
                 btn(
                     g,
-                    Self.r(Self.rx + CGFloat((i % 3) * 186), CGFloat(365 + (i / 3) * 66), 176, 56),
+                    Self.r(Self.rx + CGFloat((i % 3) * 186), CGFloat(358 + (i / 3) * 58), 176, 50),
                     key == 12 ? loc.quickChips[2] : petAction(key),
                     "cat",
                     key,
@@ -250,6 +250,9 @@ extension StudioWindow {
                     size: 13
                 )
             }
+            flagW(g, Self.rx, 534, 270, t("鼠标转圈/嘴硬互动", "Spin & tsundere"), "tsundere", current.tsundereEnabled)
+            btn(g, Self.r(Self.rx + 281, 534, 130, 38), t("试演晕倒", "Faint demo"), "previewDizzy", 0, on: false, size: 12)
+            btn(g, Self.r(Self.rx + 419, 534, 130, 38), t("试演傲娇", "Humph demo"), "previewHumph", 0, on: false, size: 12)
         } else {
             let list: [Int] = family == 3 ? [8, 9, 6, 7, 5, 10] : (selection.id == 0 ? [6, 7, 5, 10] : [5, 10])
             for i in 0..<list.count {
