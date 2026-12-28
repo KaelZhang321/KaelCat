@@ -124,13 +124,14 @@ final class Cat {
     var wings = [Axes](repeating: Axes(), count: 4)
     var hinges = [V](repeating: .zero, count: 4)
     var wingSize = [V](repeating: .zero, count: 4)
+    var perchShoulder = [V](repeating: .zero, count: 2), perchSpan = [V](repeating: .zero, count: 2)
     var duckShoulder = [V](repeating: .zero, count: 2), duckSpan = [V](repeating: .zero, count: 2)
     var duckReach: [Double] = [1, 1]
     var duckCenter = V.zero, duckNeck = V.zero
     var pearBelly = V.zero
     var pearRadius: Double = 0
     var littleWidth: Double = 0
-    var perchWing = 0, perchFlight = 0
+    var perchWing: UInt32 = 0, perchFlight: UInt32 = 0
     var perchThroat: UInt32 = 0, perchBreast: UInt32 = 0
     var perchBreastOrigin = V.zero
 
@@ -209,6 +210,9 @@ final class Cat {
     func solve() {
         startLook(coat)
         animal = AnimalBook.get(coat)
+        hookbill = animal?.kind == "parrot"
+        treeSparrow = animal?.kind == "sparrow"
+        isPercher = hookbill || treeSparrow || animal?.kind == "crow"
         if isWild { wildSolve(); return }
         if animal != nil { shapePose() }
         squish = Ease.bound(p.scale, 0.68, 1.32)

@@ -423,24 +423,223 @@ extension Cat {
         }
     }
 
-    func perchBody() {
-        furTail()
-        oval(V.mix(hips, chest, 0.42), body, 16.4, 19.2, 17.4, Self.trunkPart)
-        round(hips, 14.6, Self.trunkPart)
-        round(chest, 15.0, Self.trunkPart)
-        round(V.mix(chest, head, 0.48), 12.8, Self.trunkPart)
-        for side in [-1.0, 1.0] {
-            let root = chest + body.side * (side * 12.2) - body.up * 1.2
-            oval(root - body.nose * 3.5, body.turn(side * 0.18, 0, side * 0.55), 5.6, 14.5, 9.4, Self.trunkPart)
-        }
-    }
-    func perchFace() {
-        faceParts()
-        birdBeak(false)
+    static let perchCover = 170, perchQuill = 172, perchTail = 184, perchLower = 189, perchFoot = 190, perchNail = 191, perchNostril = 192
+
+    func perchFeather(_ basePoint: V, _ tip: V, _ fan: V, _ width: Double, _ thickness: Double, _ id: Int) {
+        let delta = tip - basePoint, axis = delta.unit(body.nose)
+        let cross = fan.reject(axis).unit(body.side.reject(axis).unit(body.up))
+        let a = Axes(cross, cross.cross(axis), axis)
+        oval(V.mix(basePoint, tip, 0.5), a, width, thickness, delta.length * 0.5 + 1.45, id)
     }
 
-    func perchMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 { return fur }
-    func perchInk(_ q: V, _ id: Int, _ light: Double) -> UInt32 { return velvet(fur, light) }
+    func perchBody() {
+        guard let a = animal else { return }
+        let parrot = hookbill, sparrow = treeSparrow
+        let spread = Ease.limit(p.cradle.z)
+        perchWing = look[5] != 0 ? tipPaint : parrot ? fur : sparrow ? Self.blend(fur, a.accent, 0.54) : a.accent
+        perchFlight = look[5] != 0 ? Self.blend(tipPaint, seam, 0.28) : a.accent
+        perchThroat = Self.blend(pupil, fur, 0.16)
+        perchBreast = parrot ? Self.blend(fur, muzzle, 0.74) : muzzle
+        let spine = (chest - hips).unit(body.up), across0 = body.side.reject(spine).unit(body.side)
+        let rot = Axes(across0, spine, spine.cross(across0))
+        let rx: Double = sparrow ? 19.1 : parrot ? 17.85 : 17.32
+        let ry = 14.76 + 0.5 * (chest - hips).length, rz: Double = sparrow ? 18.48 : 17.81
+        let sky = rot.inverse(Axes.camera.up)
+        let bound = V(sky.x * rx, sky.y * ry, sky.z * rz).length
+        perchBreastOrigin = aboveFloor(V.mix(hips, chest, 0.53), bound)
+        oval(perchBreastOrigin, rot, rx, ry, rz, Self.trunkPart)
+        round(V.mix(chest, head, 0.44), 13.15, Self.trunkPart)
+        for i in 0..<2 {
+            perchWing_(i, spread)
+            perchToes(i, parrot)
+        }
+        let lift = p.cradle.y
+        let sweep = a.wag * sin(beat * 3.6) * 0.093
+        let pitch = (sparrow ? 0.08 : parrot ? -0.29 : -0.19) + 0.26 * lift + 0.17 * spread
+        let root = hips - body.nose * 7.15 + body.up * 1.74
+        for j in -2...2 {
+            let fj = Double(j)
+            let len: Double = parrot ? 31.4 - 3.53 * abs(fj) : sparrow ? 21.45 - 1.2 * abs(fj) : 26.69 - 0.38 * abs(fj)
+            let ax = body.turn(sweep - (0.112 + 0.082 * spread) * fj, pitch + 0.012 * abs(fj), 0)
+            let start = root + body.side * (fj * 2.13)
+            let end = aboveFloor(start - ax.nose * len, 2.14)
+            perchFeather(start, end, body.side, parrot ? 3.17 : 3.51, 1.89, Self.perchTail + j + 2)
+        }
+    }
+
+    func perchWing_(_ i: Int, _ spread: Double) {
+        let sign: Double = i == 0 ? 1 : -1
+        let side = body.side * sign
+        let anchor = chest + side * 13.25 - body.up * 1.88
+        var tip = place(p.foot(i))
+        let lateral = (tip - chest).dot(side)
+        if lateral < 18.68 { tip += side * (18.68 - lateral) }
+        tip = aboveFloor(tip, 4.63)
+        let sweep = Ease.limit(max(spread, Ease.ramp(lateral, 21, 36)))
+        let folded = Ease.ramp((tip - chest).dot(body.nose), -3, -13) * (1 - sweep)
+        tip -= body.nose * (folded * (treeSparrow ? 5.27 : 7.53))
+        let flex = V.mix(anchor, tip, 0.45) + side * (5.84 - 3.82 * sweep) + body.nose * (1.31 + 2.44 * sweep)
+        let margin = body.up * (0.95 - 0.68 * sweep) - body.nose * (0.48 + 0.52 * sweep)
+        let chord = margin.reject((tip - flex).unit(side)).unit(body.nose * (-1))
+        let delta = tip - anchor
+        perchShoulder[i] = anchor
+        perchSpan[i] = delta / max(1, delta.squared)
+        let depth: Double = treeSparrow ? 6.31 : 5.85
+        let span: Double = treeSparrow ? 5.23 : hookbill ? 7.38 : 8.35
+        let fan: Double = treeSparrow ? 10.8 : hookbill ? 13.21 : 16.37
+        perchFeather(anchor, flex, margin, 8.42, depth, Self.perchCover + i)
+        for j in 0..<5 {
+            let f = Double(j) / 4.0
+            let basePoint = V.mix(anchor, flex, 0.48 + 0.29 * f) + chord * ((f - 0.5) * 7.4)
+            var end = V.mix(tip, flex, f * f * (0.24 + 0.11 * sweep)) + chord * ((f - 0.35) * (11.53 + fan * sweep))
+            end += delta.unit(side) * (2.14 + span * sweep) * (1 - 0.96 * f * f)
+            end = aboveFloor(end, 3.52)
+            perchFeather(basePoint, end, chord, 3.29 + 0.61 * (1 - sweep), 2.49 - 0.40 * f, Self.perchQuill + 6 * i + j)
+        }
+        perchFeather(anchor + body.nose * 1.59, flex + delta * 0.16 + side * 1.82, margin, 7.83, 5.57, Self.perchCover + i)
+    }
+
+    func perchToes(_ i: Int, _ parrot: Bool) {
+        let sign: Double = i == 0 ? 1 : -1
+        let fold = Ease.limit(1 - p.ground)
+        let root = hips + body.side * (sign * 7.92) + body.nose * 2.78 - body.up * 4.41
+        let basePoint = aboveFloor(paws[i + 2] - Axes.camera.up * 2.45 + body.nose * 2.52, 1.89)
+        let ankle = aboveFloor(V.mix(root, basePoint, 0.63) - body.nose * 2.42, 2.79)
+        line3(root, ankle, 2.8, Self.trunkPart)
+        line3(ankle, basePoint, 1.78, Self.perchFoot)
+        pawCenters[i + 2] = basePoint
+        let axes = body.turn(sign * 0.209, fold * 0.64, 0)
+        oval(basePoint, axes, 2.71, 1.73, 2.28, Self.perchFoot)
+        for k in 0..<4 {
+            let front = k < (parrot ? 2 : 3)
+            let side: Double = parrot ? (k % 2 == 0 ? -3.18 : 3.18) : front ? Double(k - 1) * 5.13 : -0.37
+            let reach: Double = front ? (parrot ? 8.85 : k == 1 ? 10.38 : 7.06) : parrot ? -6.55 : -5.86
+            let end = aboveFloor(basePoint + axes.project(sign * side, -0.37, reach * (1 - 0.49 * fold)), 1.38)
+            line3(basePoint, end, 1.26, Self.perchFoot)
+            round(aboveFloor(end + axes.nose * (front ? 1.17 : -1.17) - axes.up * 0.28, 0.98), 0.97, Self.perchNail)
+        }
+    }
+
+    func perchFace() {
+        guard let a = animal else { return }
+        let parrot = hookbill, sparrow = treeSparrow
+        let skull = Posture.skullRadii * headSize
+        oval(head, face, skull.x * (parrot ? 1.0 : sparrow ? 0.958 : 0.926), skull.y, skull.z, Self.skullPart)
+        let opening = Ease.limit(p.mouth)
+        let width: Double = parrot ? 6.23 : sparrow ? 4.33 : 4.53
+        let height: Double = parrot ? 4.16 : sparrow ? 2.49 : 2.63
+        let depth = a.nose * (parrot ? 1.46 : sparrow ? 1.45 : 1.88)
+        let steps = parrot ? 16 : sparrow ? 8 : 12
+        for j in 0...steps {
+            let f = Double(j) / Double(steps)
+            let x = width * (1 - 0.84 * f * f)
+            let h = height * (1 - 0.817 * f)
+            let drop: Double = parrot ? 7.36 * f * f : 1.45 * f
+            let reach: Double = parrot ? sin(f * 1.84) : f
+            let c = head + face.project(0, (parrot ? -1.64 : -2.23) - drop, 15.54 + reach * depth) * headSize
+            let hook = parrot ? face.turn(0, 1.44 * f * f, 0) : face
+            oval(c, hook, x * headSize, h * headSize, (parrot ? 2.14 : 1.92) * headSize, Self.beakPart)
+        }
+        for i in [-1, 1] {
+            let nostril = head + face.project(Double(i) * width * 0.58, parrot ? 1.03 : -0.95, 17.89) * headSize
+            round(nostril, 0.58, Self.perchNostril)
+        }
+        let bottom: Double = parrot ? -5.51 : -4.75
+        let mandible = face.turn(0, 0.09 + 0.41 * opening, 0)
+        let jaw = head + face.project(0, bottom, 15.11) * headSize
+        let len = depth * (parrot ? 0.67 : 0.92)
+        oval(jaw + mandible.nose * (len * 0.42), mandible, width * 0.82, parrot ? 2.35 : 1.56, len * 0.69, Self.perchLower)
+        if opening > 0.12 {
+            oval(jaw + mandible.nose * (len * 0.52) + mandible.up * 1.67, mandible, width * 0.62, opening, len * 0.51, Self.tonguePart)
+        }
+        // Eyes
+        let opened = Ease.limit(p.open * (1 - 0.94 * p.happy))
+        for n in [-1, 1] {
+            let fn = Double(n)
+            let eye = head + face.project(fn * (parrot ? 10.6 : 11.2) * headSize, 1.9 * headSize, 11.6 * headSize)
+            let f = face.turn(fn * 0.30, -0.08, 0)
+            let r = (parrot ? 4.2 : 3.5) * headSize
+            if opened < 0.14 {
+                for j in 0...8 {
+                    let t = Double(j) / 4.0 - 1
+                    round(eye + f.project(t * r * 0.85, 0.55 - 1.1 * t * t, 1.05), 0.56, Self.wBlack)
+                }
+            } else {
+                oval(eye, f, r * 1.15, r * 1.26 * opened, 1.5, Self.skullPart)
+                oval(eye + f.nose * 0.5, f, r, r * 1.08 * opened, 2.0, Self.wEye)
+                let px = 0.78 * irisX - 0.22 * fn, py = 0.68 * irisY * opened
+                oval(eye + f.project(px, py, 2.15), f, 0.62 * r, 0.72 * r * opened, 0.9, Self.wBlack)
+                if opened > 0.5 { round(eye + f.project(px - 0.9, py + 1.2 * opened, 2.9), 0.9, Self.wLight) }
+            }
+        }
+    }
+
+    func perchMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 {
+        let ax = abs(x)
+        if hookbill {
+            let cheeks = Self.ellipse(ax - 12.46, y + 4.96, 5.96, 4.63)
+            let ring = Self.ellipse(ax - 9.7, y - 0.62, 6.78, 7.31)
+            var c = Self.blend(fur, muzzle, 0.51 * Ease.ramp(y, 2, -10) * Ease.ramp(z, -7, 8))
+            if z < 0.1 { return c }
+            c = Self.blend(c, Self.blend(muzzle, Self.rgb(0xfff6da), 0.84), Ease.ramp(ring, 1.17, 0.82))
+            return Self.blend(c, patternPaint, Ease.ramp(cheeks, 1.29, 0.64) * Ease.ramp(z, 1, 5))
+        }
+        if treeSparrow {
+            let cap = Ease.ramp(y + 0.062 * ax * ax * 0.14 + 0.18 * z, 5, 7.15)
+            let pale = Ease.ramp(z, -10, 1) * (1 - cap)
+            var c = Self.blend(fur, muzzle, pale)
+            if z < 0.21 { return c }
+            let mask = Ease.ramp(Self.ellipse(ax - 10.41, y - 0.51, 9.21, 2.38), 1.15, 0.74)
+            let chin = Ease.ramp(Self.ellipse(ax, y + 10.53, 4.91, 7.36), 1.37, 0.68)
+            let patch = Ease.ramp(Self.ellipse(ax - 15.76, y + 5.32, 2.65, 3.17), 1.16, 0.73)
+            let blush = Ease.ramp(Self.ellipse(ax - 11.39, y + 5.53, 3.91, 2.62), 1.34, 0.48)
+            c = Self.blend(c, patternPaint, blush)
+            return Self.blend(c, perchThroat, max(chin, max(patch, mask)) * 0.91 * Ease.ramp(z, 0.21, 7))
+        }
+        let feather = Self.blend(fur, perchWing, 0.47 * Ease.ramp(y, 7, 14))
+        if z < 0.5 { return feather }
+        let glint = Ease.ramp(Self.ellipse(ax - 14, y + 4.07, 6.58, 3.17), 1.43, 0.46)
+        return Self.blend(feather, patternPaint, glint * 0.72 * Ease.ramp(z, 0.5, 8.5))
+    }
+
+    func perchInk(_ q: V, _ id: Int, _ light: Double) -> UInt32 {
+        guard let a = animal else { return velvet(fur, light) }
+        if id == Self.beakPart { return velvet(!hookbill && !treeSparrow ? Self.blend(footPaint, Self.rgb(0x8891ac), 0.17) : footPaint, light) }
+        if id == Self.perchLower { return velvet(Self.blend(footPaint, pupil, 0.24), light) }
+        if id == Self.perchNostril || id == Self.perchNail { return velvet(Self.blend(footPaint, pupil, 0.68), light) }
+        if id == Self.tonguePart { return velvet(Self.rgb(0xbc5151), light) }
+        if id == Self.perchFoot { return velvet(look[4] == 0 ? a.sole : Self.blend(a.sole, footPaint, 0.65), light) }
+        if id == Self.trunkPart {
+            let u = body.inverse(q - perchBreastOrigin)
+            let bib = Self.ellipse(u.x, u.y + 1.31, treeSparrow ? 17.43 : 15.61, 19.62)
+            var c = Self.blend(fur, perchBreast, Ease.ramp(bib, 1.25, 0.76) * Ease.ramp(u.z, 0.11, 7.26))
+            if treeSparrow && u.z > 7 { c = Self.blend(c, perchThroat, Ease.ramp(Self.ellipse(u.x, u.y - 13.76, 5.37, 6.27), 1.17, 0.61)) }
+            if !treeSparrow && !hookbill { c = Self.blend(c, muzzle, Ease.ramp(u.y, 9, -7) * 0.72) }
+            return velvet(printedBody(q, c), light)
+        }
+        if id < Self.perchCover || id >= Self.perchLower { return velvet(fur, light) }
+        var baseInk = perchFlight
+        if id >= Self.perchTail {
+            if (id - Self.perchTail) % 2 == 1 { baseInk = Self.blend(baseInk, hookbill ? perchWing : seam, 0.24) }
+            let d = -(q - hips).dot(body.nose)
+            if look.printType == .tips { baseInk = Self.blend(baseInk, overlayPaint, Ease.ramp(d, treeSparrow ? 18 : 24, treeSparrow ? 22 : 28)) }
+        } else {
+            let cover = id < Self.perchQuill
+            let wing = cover ? id - Self.perchCover : (id - Self.perchQuill) / 6
+            let t = (q - perchShoulder[wing]).dot(perchSpan[wing])
+            if cover { baseInk = Self.blend(perchWing, fur, 0.48 * Ease.ramp(t, 0.65, -0.02)) }
+            else if (id - Self.perchQuill) % 2 == 0 { baseInk = Self.blend(baseInk, seam, 0.29) }
+            if treeSparrow {
+                let bar = Ease.pulse(t, 0.41, 0.087) + Ease.pulse(t, 0.627, 0.081)
+                baseInk = Self.blend(baseInk, muzzle, 0.89 * bar)
+            } else if hookbill {
+                baseInk = Self.blend(baseInk, perchFlight, Ease.ramp(t, 0.29, 0.70))
+                baseInk = Self.blend(baseInk, muzzle, 0.82 * Ease.pulse(t, 0.46, 0.263))
+            }
+            if look.printType == .tips { baseInk = Self.blend(baseInk, overlayPaint, Ease.ramp(t, 0.69, 0.86)) }
+        }
+        return velvet(baseInk, light)
+    }
 
     var isDrake: Bool { animal?.coat == Self.rgb(0x168670) }
 
