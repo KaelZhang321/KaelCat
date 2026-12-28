@@ -102,7 +102,7 @@ final class PixelBuffer {
         return buf
     }
 
-    /// Creates a `PixelBuffer` directly from raw little-endian BGRA32 premultiplied bytes (e.g., `Parts.bin`).
+    /// Creates a `PixelBuffer` directly from raw little-endian BGRA32 premultiplied bytes (RGBA/BGRA raster assets).
     static func fromRawBGRA32(width: Int, height: Int, bytes: [UInt8]) -> PixelBuffer {
         let buf = PixelBuffer(width: width, height: height)
         let copyLen = min(bytes.count, width * height * 4)

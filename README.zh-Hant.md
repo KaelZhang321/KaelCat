@@ -4,39 +4,40 @@
 
 # KaelCat for macOS 1.3
 
-**把 3D 小貓、卜卜和五球請到你的 macOS 桌面。滑鼠一動，今天的加場就開始了。🐾💙**
+**85 款動物桌面夥伴、重力毛線球互動、打字陪伴上移到游標上方、薪資計算與每日單字朗讀。🐾**
 
-純原生 Swift + AppKit + CoreGraphics + CoreAudio · 僅 6 MB · 零第三方相依 · 離線執行
+原生 Swift + AppKit + CoreGraphics + CoreAudio · 約 6 MB · 零依賴 · 完全離線
 
 [简体中文](README.md) · **繁體中文** · [English](README.en.md)
 
-[🌐 官方主頁 (GitHub Pages)](https://kaelzhang321.github.io/KaelCat/) · [📦 下載 macOS Release](https://github.com/KaelZhang321/KaelCat/releases) · [🐱 看控制台](docs/images/studio-cat.png)
+[🌐 官方主頁](https://kaelzhang321.github.io/KaelCat/) · [📦 Releases](https://github.com/KaelZhang321/KaelCat/releases)
 
-<img src="docs/images/studio-duo.png" width="980" alt="KaelCat for macOS Studio 雙寵預覽"/>
+<img src="docs/images/studio-animals.png" width="980" alt="KaelCat Studio 動物畫廊"/>
 
-<sub>本專案為 <a href="https://github.com/miniongk/PawCursor">miniongk/PawCursor 2.0</a> 的 100% 原生 macOS 移植版。</sub>
+<sub>基於 <a href="https://github.com/miniongk/PawCursor">miniongk/PawCursor</a>（v2.3.0 標籤，MIT 程式碼許可）的 macOS 原生移植與商業清潔版，完整保留上游 MIT 署名。已徹底移除未獲授權的第三方角色、奶蛙造型與第三方 AI 生成音效。</sub>
 
 </div>
 
-## 快速開始
+---
 
-1. 前往 [Releases](https://github.com/KaelZhang321/KaelCat/releases) 下載 `KaelCat-1.3-macOS-arm64.dmg`（或 `.zip`）。
-2. 將 `KaelCat.app` 拖入「應用程式」資料夾並啟動（若系統提示未驗證開發者，請右鍵選「打開」或執行 `xattr -dr com.apple.quarantine /Applications/KaelCat.app`）。
-3. 按 <kbd>Option</kbd> + <kbd>P</kbd> 或點擊右上角選單列貓爪圖示開啟控制台。
-4. 若想在切換其他視窗時仍能感應全局左右鍵與滾輪拍爪，請於「系統設定 → 隱私權與安全性 → 輔助使用 / 輸入監控」勾選 `KaelCat`。
-5. 打字時小貓會自動移到滑鼠游標正上方約 88pt 處自己玩耍，不遮擋正在輸入的文字；鍵盤停下約 2.5 秒後回到游標旁（其他 App 前台時生效需開啟「輸入監控」權限）。
+## 安裝與重點功能
 
-6. 小貓會不定時（約 35–80 秒一次）在頭頂冒出一個語錄氣泡，每次一句、約 4–6 秒後淡出；打字時自動讓位。可在 **Studio → 設定 → 小貓語錄** 開關，點「編輯語錄」以**每行一句（Enter 換行）**替換成自己的話，留空儲存或「恢復預設」還原內建 100 句。
+1. 從 [Releases](https://github.com/KaelZhang321/KaelCat/releases) 下載 `KaelCat-1.3-macOS-arm64.dmg`，將 `KaelCat.app` 拖入「應用程式」。
+2. 首次啟動如被阻擋，請右鍵「打開」或執行 `xattr -dr com.apple.quarantine /Applications/KaelCat.app`。
+3. 按 <kbd>Option</kbd> + <kbd>P</kbd> 呼出控制台，桌面夥伴完全滑鼠穿透。
 
-## 從原始碼建置與測試
+- **85 款動物夥伴**：貓毛色、小貓熊、赤狐、柴犬、兔子、企鵝、浣熊、倉鼠、蛇、守宮、蛙、昆蟲、雪貂、鳥類等，支援 16 種動作、裝扮與心情值。
+- **重力毛線球**：游標尾部連接具 2.5D 立體光照的毛線球，動物隨機主動追逐、飛撲與拍球，可調整玩耍秒數與休息分鐘數。
+- **打字不擋字**：開啟輸入監控後，打字時動物自動浮到游標上方一段距離自己玩耍，停止輸入後回落。
+- **語錄、薪資與語音**：自訂語錄以回車分隔；薪資計算器支援整點播報今日已賺金額；語音頁支援文字/薪資播報與每日隨機單字英中朗讀（可設每日單字數）。
+- **固定簽名權限保留**：採用固定本機簽名憑證，更新版本後輸入監控權限不會重複失效。
+
+## 建置與授權
 
 ```bash
 ./scripts/build_macos_app.sh
 ./build/KaelCat.app/Contents/MacOS/KaelCat --test
-open build/KaelCat.app
 ```
 
-## 致謝與授權
-
-- 移植自 **[miniongk/PawCursor 2.0](https://github.com/miniongk/PawCursor)**，靈感來自 **[Bitan Paul 的 Cat Cursor](https://www.catcursor.space/)**。
-- 程式碼採用 [MIT 授權條款](LICENSE)；卜卜與五球之角色圖像與衍生素材不在 MIT 程式碼授權範圍內（詳見 [NOTICE.txt](NOTICE.txt)）。
+- 原程式碼遵循 [MIT License](LICENSE)，保留 `Copyright (c) 2026 miniongk` 署名；靈感源自 [Bitan Paul 的 Cat Cursor](https://www.catcursor.space/)。
+- 第三方角色、奶蛙與第三方生成音效移除說明詳見 [NOTICE.txt](NOTICE.txt)。

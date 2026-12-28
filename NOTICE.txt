@@ -1,28 +1,38 @@
-KaelCat 1.3  ·  作品与许可
-原名 PawCursor，基于原作者 miniongk 的 MIT 开源项目二次开发并更名。
-原始作品 Copyright (c) 2026 miniongk (https://github.com/miniongk/PawCursor)
+KaelCat 1.3  ·  作品与许可 (Third-Party Notices)
+Codebase derived from PawCursor v2.3.0 (MIT License, tag v2.3.0).
+Original code: Copyright (c) 2026 miniongk
+Original repository: https://github.com/miniongk/PawCursor
+The full MIT License text and copyright notice are included in the accompanying LICENSE file.
 
-PawCursor 是为五月天歌迷制作的非官方桌面伙伴。
-PawCursor 的程序代码采用随附的 MIT 许可证。
+This distribution is an animal-only desktop companion. The following materials are NOT
+included in this program, its resources, its screenshots, or its source archive:
+  • Character designs, figurine data, labels, or derivative artwork (including any STAYREAL
+    or band-member likenesses, mascots, carrot figures, or colored-ball characters);
+  • The four excluded Milk Frog looks and their body/sigil geometry and voice samples;
+  • Third-party AI-generated animal voice recordings (upstream `pal-*.wav` sound samples,
+    which upstream's NOTICE specified were generated with Sound and were not licensed for
+    redistribution). In KaelCat, species voices are synthesized locally from pure math
+    code (`PartnerSoundBank.synthesizeVoiceSample` and `FoleySynth`), not from those samples.
+  • The 11 basic cat sound WAV files (`sounds/*.wav`) originate from the upstream MIT-licensed
+    repository and are used under the MIT License.
 
-卜卜、五球的形象、图鉴、标识及其衍生图像不在代码的 MIT 许可范围内。
-这包括程序中的公仔图层、缩略图，以及展示这些形象的截图和动图。
-项目未对上述素材授予额外的使用或再分发许可。相关权利归各自权利人所有。
+KaelCat-specific modifications and features are Copyright (c) 2026 KaelCat contributors.
+Portions of the codebase licensed under MIT remain under the MIT License.
 
-灵感来自 Bitan Paul 创作的 Cat Cursor。感谢原作者带来的灵感。
-欢迎购买原作支持作者 https://www.catcursor.space/
+Inspiration credit: Bitan Paul's Cat Cursor — https://www.catcursor.space/
+Original upstream inspiration also credits Mayday fan community artwork, none of which is
+redistributed here. Please support the original creators.
 
-PawCursor is an unofficial desktop companion for Mayday fans.
-The program code is distributed under the accompanying MIT License.
+---
 
-The MIT License for the code does not cover the Bubu and five-ball
-characters, reference art, logos or derivative images. This includes
-the figure data and thumbnails in the program, as well as screenshots
-and animated previews featuring those designs. This project grants
-no additional rights to use or redistribute that artwork. The respective
-rights holders retain their rights.
+KaelCat 1.3  ·  作品与许可（简体中文说明）
 
-PawCursor was inspired by Bitan Paul's Cat Cursor. You can support the
-original creator at https://www.catcursor.space/
+本作品基于原作者 miniongk 的 MIT 开源项目 PawCursor（v2.3.0 标签版本）二次开发，遵循随附 LICENSE 中的 MIT 许可证。
+原始代码著作权：Copyright (c) 2026 miniongk。
 
-https://github.com/miniongk/PawCursor
+面向商业分发的本版本仅包含动物伙伴，已在源码与安装包层面彻底移除：
+  • 未获授权的角色形象、公仔图层数据、图鉴文案、名称标识与全部衍生截图/展示图；
+  • 上游明确排除授权的 4 款奶蛙造型、肚皮符号绘制代码及相关音频档案；
+  • 上游注明由 Sound AI 生成且未授予再分发许可的 `pal-*.wav` 第三方音效录音。物种叫声已由纯代码数学合成取代。
+
+KaelCat 自有新增功能与修改部分的著作权归 KaelCat 项目贡献者所有；原属 MIT 许可的部分继续按 MIT 许可证提供。

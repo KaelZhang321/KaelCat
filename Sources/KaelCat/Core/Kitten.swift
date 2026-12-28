@@ -60,12 +60,6 @@ final class Kitten {
     private var greetTurn: Double = 0
 
     // Pair/duet mode stored properties (used by Together extension)
-    var pairLook: Double = 0
-    var pairTilt: Double = 0
-    var pairLift: Double = 0
-    var pairReact: Double = 0
-    var pairDelay: Double = 0
-    var pairVelocity = V.zero
 
     private var restAnchor = V.zero
     private var centerOfPlay = V.zero
@@ -1361,3 +1355,9 @@ final class Kitten {
         y = path.center.z * unit * Axes.below
     }
 }
+
+
+
+
+
+

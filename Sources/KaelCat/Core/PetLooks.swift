@@ -79,11 +79,11 @@ struct PetLook: Equatable {
 }
 
 enum Outfits {
-    static var saved: [PetLook] = (0..<AnimalBook.companionCount).map { PetLook.original($0) }
+    static var saved: [PetLook] = (0..<AnimalBook.idCount).map { PetLook.original($0) }
 
     static func ensureSize() {
-        if saved.count < AnimalBook.companionCount {
-            for id in saved.count..<AnimalBook.companionCount {
+        if saved.count < AnimalBook.idCount {
+            for id in saved.count..<AnimalBook.idCount {
                 saved.append(PetLook.original(id))
             }
         }
@@ -125,7 +125,7 @@ enum Outfits {
         guard let text = try? String(contentsOf: storeURL, encoding: .utf8) else { return }
         for line in text.split(whereSeparator: { $0.isNewline }) {
             let t = line.trimmingCharacters(in: .whitespaces).split(separator: " ").map(String.init)
-            guard let first = t.first, let id = Int(first), id >= 0, id < AnimalBook.companionCount else { continue }
+            guard let first = t.first, let id = Int(first), id >= 0, id < AnimalBook.idCount, AnimalBook.isEnabled(id) else { continue }
             let rest = t.dropFirst().joined(separator: " ")
             if let v = unpack("0 " + rest) { saved[id] = v }
         }
@@ -134,7 +134,7 @@ enum Outfits {
     static func save() {
         ensureSize()
         var out = ""
-        for (id, v) in saved.enumerated() where id < AnimalBook.companionCount {
+        for (id, v) in saved.enumerated() where id < AnimalBook.idCount {
             out += "\(id) \(pack(v))\n"
         }
         try? FileManager.default.createDirectory(at: storeURL.deletingLastPathComponent(), withIntermediateDirectories: true)

@@ -103,15 +103,16 @@ struct Creature {
     }
 }
 
-// The book keeps the full v2.3.0 catalog (73 looks) but exposes only the
-// species already ported (`enabled`), so the gallery never shows a blank pet.
+// Animal catalog: base cats/red pandas (0..<16) plus 69 ported species bodies.
+// External IDs skip 59...62 (excluded looks removed from the commercial build),
+// keeping every remaining species ID stable for saved looks and portrait caches.
 enum AnimalBook {
     static let honey = 14
     static let mist = 15
     static let first = mist + 1
     static let count = AnimalBookData.items.count
-    /// Catalog entries whose species bodies are ported (gallery shows only these).
-    static let enabledIds: [Int] = Array(first..<89)
+    /// External IDs of ported catalog species (original offsets 0..<43 and 47..<73).
+    static let enabledIds: [Int] = Array(first..<59) + Array(63..<89)
     /// Selectable companion count in the gallery (16 base + 44 ported).
     /// All selectable companion ids in gallery order (base cats first, then ported species).
     static let galleryIds: [Int] = Array(0..<first) + enabledIds
@@ -124,7 +125,7 @@ enum AnimalBook {
         let ids: [Int]
     }
 
-    /// 14 species groups in gallery order (cats & red panda first, then catalog order).
+    /// Species groups in gallery order (cats & red panda first, then catalog order).
     static let companionGroups: [CompanionGroup] = {
         var order: [String] = []
         var titles: [String: (String, String)] = [:]
@@ -155,8 +156,10 @@ enum AnimalBook {
     static let idCount = 89
 
     static func get(_ id: Int) -> Creature? {
-        let i = id - first
-        return i >= 0 && i < count ? AnimalBookData.items[i] : nil
+        let o = id - first
+        guard o >= 0 && o < 73 && !(o >= 43 && o <= 46) else { return nil }
+        let k = o < 43 ? o : o - 4
+        return k >= 0 && k < count ? AnimalBookData.items[k] : nil
     }
 
     static func isEnabled(_ id: Int) -> Bool {
@@ -192,7 +195,7 @@ enum AnimalBook {
     static func names(language: Int) -> [String] {
         var out: [String] = []
         out.reserveCapacity(companionCount)
-        for id in 0..<companionCount {
+        for id in galleryIds {
             if id < Cat.coatCount {
                 // First 14 names stay in Locale.coats.
                 out.append("")

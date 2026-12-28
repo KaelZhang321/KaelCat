@@ -1,8 +1,8 @@
 import Foundation
 import CoreGraphics
 
-// Exact 1:1 port of FusionChecks.cs — deterministic checks for 53 gallery choices,
-// preferences migration, five-ball wave, companion foley cues, and 3 duet rehearsals at 30/60/120 Hz.
+/// Commercial animal-only regression checks: 85 selectable animals (excluding removed IP & unlicensed designs),
+/// Roster persistence & legacy non-animal slot sanitization, portrait rendering and procedural voice synthesis.
 enum FusionChecks {
     struct CheckError: Error, CustomStringConvertible {
         let message: String
@@ -14,105 +14,90 @@ enum FusionChecks {
     }
 
     static func gallery() -> [Partner] {
-        var all: [Partner] = []
-        for id in Array(0..<AnimalBook.first) + AnimalBook.enabledIds { all.append(Partner.make(0, id)) }
-        for i in 0..<23 { all.append(Partner.make(1, Pocket.Shelf.idAt(balls: false, position: i))) }
-        for i in 0..<16 { all.append(Partner.make(2, Pocket.Shelf.idAt(balls: true, position: i))) }
-        return all
+        AnimalBook.galleryIds.map { Partner.make(Partner.cat, $0) }
     }
 
     static func verify() throws {
         let list = gallery()
-        try check(list.count == Partner.catCount + 23 + 16, "gallery size")
-        try check(
-            Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid && Partner.make(0, AnimalBook.honey).isValid && Partner.make(0, AnimalBook.mist).isValid && Partner.make(0, AnimalBook.enabledIds.last!).isValid && !Partner.make(0, 89).isValid,
-            "companion range"
-        )
+        try check(list.count == 85 && AnimalBook.companionCount == 85, "animal gallery size \(list.count)")
+        try check(!AnimalBook.companionGroups.contains { $0.code == "milkfrog" } && AnimalBook.companionGroups.count + 1 <= 16, "companion groups clean and fit group bar")
+        try check(list.allSatisfy { $0.isValid && $0.kind == Partner.cat }, "all gallery roles are valid animals")
+        try check(!Partner.make(1, 0).isValid && !Partner.make(2, 40).isValid && !Partner.make(3, 0).isValid,
+                  "non-animal kinds rejected")
+        // Removed unlicensed catalog IDs 59...62 must be disabled and inaccessible.
+        for id in 59...62 {
+            try check(!AnimalBook.isEnabled(id) && AnimalBook.get(id) == nil, "excluded species id \(id) still enabled")
+            try check(!Partner.make(Partner.cat, id).isValid, "excluded role id \(id) still valid")
+        }
+        try check(Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid
+                  && Partner.make(0, AnimalBook.honey).isValid && Partner.make(0, AnimalBook.mist).isValid
+                  && Partner.make(0, 85).isValid && !Partner.make(0, 89).isValid, "companion range")
+
         let db = Roster()
         let copy = Roster()
         var unique = Set<String>()
-        let legacy = Pocket.Settings()
-        try check(legacy.parse("4,2,2,4,-611,305,1,0,0,0"), "legacy read")
-        db.importLegacy(
-            coat: 6, size: 1, volume: 1,
-            figure: legacy.figure, liveSize: legacy.size,
-            follow: legacy.follow, corner: legacy.corner,
-            location: legacy.location, mute: legacy.mute
-        )
-        try check(
-            db.current.coat == 6 && db.slots[1].id == 0 && Int(db.slots[1].pin.x) == -611 && db.levels[2] == 2,
-            "migration"
-        )
+        // Legacy 6-line roster file containing legacy non-cat slots (kinds 1/2/3) and non-cat active header:
+        let legacyRoster = [
+            "2,3,0,2,1,1,2",
+            "0,6,1,-1,0,0",
+            "1,0,1,-1,-611,305",
+            "2,40,1,-1,0,0",
+            "3,0,1,-1,0,0"
+        ].joined(separator: "\n") + "\n"
+        try check(db.parse(legacyRoster), "legacy roster parse")
+        try check(db.active == 0 && db.current.coat == 6 && db.current.kind == Partner.cat, "legacy active forced to cat")
+        try check(db.slots.allSatisfy { $0.kind == Partner.cat }, "legacy extra slots sanitized to cats")
+        try check(db.levels[0] == 2, "legacy volume preserved")
+
+        db.importLegacy(coat: 59, size: 1, volume: 1) // excluded id falls back to cat 0
+        try check(db.current.id == 0, "excluded importLegacy coat fallback")
+        db.importLegacy(coat: 6, size: 1, volume: 1)
+
         for p in list {
             let ser = p.serialize()
-            let inserted = unique.insert(ser).inserted
-            try check(p.isValid && inserted, "selection \(p.id)")
+            try check(unique.insert(ser).inserted, "unique selection \(p.id)")
             for lang in 0..<AppLocale.count {
-                try check(!Words(lang).name(p).isEmpty, "missing label")
+                try check(!Words(lang).name(p).isEmpty, "missing label \(p.id) lang \(lang)")
             }
             let old = db.current
-            if p.kind == Partner.cat {
-                db.select(p)
-                try check(db.hasPrevious && db.previous == old, "undo")
-                try check(copy.parse(db.serialize()) && copy.current == p && copy.previous == old, "storage")
-            } else {
-                // Bubu / Balls / Duo are removed from companion choices: select must ignore them.
-                db.select(p)
-                try check(db.current == old, "non-animal role rejected")
-            }
+            db.select(p)
+            try check(db.hasPrevious && db.previous == old && db.current == p, "undo \(p.id)")
+            try check(copy.parse(db.serialize()) && copy.current == p, "storage \(p.id)")
+            db.select(Partner.make(1, p.id))
+            try check(db.current == p, "non-animal select ignored")
         }
+        db.select(list[3])
+        db.select(list[7])
+        db.undo()
+        try check(db.current == list[3], "undo method")
+
         let beforeCorrupt = copy.current
         try check(!copy.parse("2,3,0") && copy.current == beforeCorrupt, "corrupt preferences")
-        try check(
-            Companions.gesture(3, 0, 1) == .love &&
-            Companions.gesture(4, 0, 1) == .cheer &&
-            Companions.gesture(4, 0, 5) == .wave &&
-            Companions.gesture(1, 0, 1) == .pop &&
-            Companions.gesture(0, -120, 1) == .tumble,
-            "button mask"
-        )
 
-        do {
-            let sound = Effects(testing: true)
-            defer { sound.dispose() }
-            try sound.setVolumeValidating(35)
-            var t = 1.0
-            for cue: Pocket.Cue in [.pop, .love, .cheer, .tumble, .none] {
-                sound.doll(cue, now: t)
-                t += 1.0
+        // Procedural species voice synthesis & layered voice bank (no third-party WAV samples).
+        for key in ["fox", "snake", "sparrow", "frog", "bee"] {
+            let sample = PartnerSoundBank.synthesizeVoiceSample(source: key)
+            try check(sample.count > 2000, "synthetic voice sample size \(key)")
+            do {
+                try Effects.validatePCM16Wav([UInt8](sample), name: key)
+            } catch {
+                throw CheckError(message: "synthetic voice invalid WAV header \(key): \(error)")
             }
-            for cue in Effects.extras {
-                try check(sound.tested.contains(cue), "missing clip \(cue)")
-            }
-            sound.tested.removeAll()
-            sound.doll(.nap, now: t)
-            t += 1.0
-            sound.setVolume(0)
-            sound.doll(.pop, now: t)
-            try check(sound.tested.isEmpty, "silent modes")
+            let pop = try Effects.loadAndScaleClip(name: "pop", level: 35)
+            let bank = PartnerSoundBank.buildBank(source: key, sampleData: sample, popData: pop, volume: 35)
+            try check(bank.count >= 14 && bank["@reply"] != nil, "procedural voice bank \(key)")
         }
 
-        let stage = Companions()
-        let pointer = Pocket.Vec(159, 113)
-        let image = PixelBuffer(width: 360, height: 262)
+        // Animal preview rendering non-empty for every selectable gallery ID.
         let model = Cat(density: 2)
+        let image = PixelBuffer(width: 360, height: 262)
         for role in list {
             image.clear()
             let g = image.context
-            if role.kind == 0 {
-                g.saveGState()
-                g.translateBy(x: 180, y: 188)
-                model.draw(g, role.id, Moves.sit(0.8, false), 0.8)
-                g.restoreGState()
-            } else {
-                stage.start(role, bounds: CGRect(x: 0, y: 0, width: 360, height: 262), dpi: 1, pointer: pointer, stage: true)
-                stage.react(4, 0, pointer)
-                for _ in 0..<20 {
-                    stage.step(1.0 / 60.0, pointer, false)
-                }
-                stage.draw(g, model)
-                try check(stage.actors.count == (role.isGroup ? 5 : 1), "actor count")
-            }
+            g.saveGState()
+            g.translateBy(x: 180, y: 188)
+            model.draw(g, role.id, Moves.sit(0.8, false), 0.8)
+            g.restoreGState()
             var painted = 0
             for x in stride(from: 1, to: 360, by: 4) {
                 for y in stride(from: 1, to: 262, by: 4) {
@@ -120,58 +105,7 @@ enum FusionChecks {
                     if a >= 150 { painted += 1 }
                 }
             }
-            try check(painted >= 44, "empty preview \(role.serialize()) (painted=\(painted))")
+            try check(painted >= 44, "empty animal preview \(role.id) (painted=\(painted))")
         }
-
-        for dpi in [1.0, 1.5, 2.0] {
-            let work = CGRect(x: -1920, y: -200, width: 1920, height: 1080)
-            var pin = Partner.make(2, 40)
-            pin.spot = 4
-            pin.pin = CGPoint(x: -905, y: 202)
-            stage.start(pin, bounds: work, dpi: dpi, pointer: pointer, stage: false)
-            let before = stage.actors.actor(2).foot
-            stage.react(4, 0, Pocket.Vec(-600, 55))
-            for i in 0..<240 {
-                stage.step(1.0 / 120.0, Pocket.Vec(900 + Double(i), 200), true)
-            }
-            for i in 0..<5 {
-                let actor = stage.actors.actor(i)
-                try check(actor.landings == 1 && actor.foot.x < 0, "wave or negative screen")
-            }
-            try check((before - stage.actors.actor(2).foot).length < 0.01, "pinned drift")
-        }
-
-        for hz in [30, 60, 120] {
-            try verifyPair(hz)
-        }
-    }
-
-    private static func verifyPair(_ hz: Int) throws {
-        let show = Companions()
-        let pointer = Pocket.Vec(190, 150)
-        show.start(Partner.make(3, 0), bounds: CGRect(x: 0, y: 0, width: 360, height: 262), dpi: 1, pointer: pointer, stage: true)
-        show.demo(8, 1)
-        let cat = show.duet.cat
-        var reversed = false
-        var turnedBack = false
-        var sawWalk = false
-        for i in 0..<(10 * hz) {
-            let before = cat.path.center
-            let oldYaw = cat.path.yaw
-            show.step(1.0 / Double(hz), pointer, false)
-            if show.duet.lane < 0 { reversed = true }
-            if reversed && show.duet.lane > 0 { turnedBack = true }
-            if cat.state == "walk" || cat.state == "run" { sawWalk = true }
-            if cat.state == "sit" || cat.state == "sleep" {
-                try check(
-                    (cat.path.center - before).length < 0.001 && abs(oldYaw - cat.path.yaw) < 0.001,
-                    "seated drift \(hz)"
-                )
-            }
-            let leader = show.actors.actor(0)
-            let clearance = abs(leader.foot.x - show.duet.catFoot.x) / show.unit
-            try check(clearance > 79.0 || leader.rise > 88.0, "duet clearance \(hz) tick \(i)")
-        }
-        try check(sawWalk && turnedBack && cat.state == "sit", "duet rehearsal \(hz)")
     }
 }

@@ -1,6 +1,15 @@
 import Foundation
 
-extension Pocket {
+enum FoleySynth {
+    static let tau = Double.pi * 2.0
+    static func smooth(_ start: Double, _ end: Double, _ v: Double) -> Double {
+        let t = max(0.0, min(1.0, (v - start) / (end - start)))
+        return t * t * (3.0 - 2.0 * t)
+    }
+    static func clamp(_ x: Double, _ a: Double, _ b: Double) -> Double {
+        return max(a, min(b, x))
+    }
+    static func synthesizeSample(_ id: Int) -> [UInt8] { Foley.synthesize(id) }
     // Short non-musical impacts synthesized into memory. No devices are opened while muted.
     enum Foley {
         /// Exact port of .NET `System.Random(int seed)` (Knuth subtractive generator)
@@ -94,7 +103,7 @@ extension Pocket {
             for i in 0..<n {
                 let t = Double(i) * invRate
                 let env = (1.0 - exp(-1200.0 * t)) * exp(-(id == 1 ? 28.0 : 46.0) * t)
-                    * (1.0 - MathEx.smooth(0.66, 1.0, Double(i) * invN))
+                    * (1.0 - FoleySynth.smooth(0.66, 1.0, Double(i) * invN))
                 let f: Double
                 if id == 1 {
                     f = 290.0 + 640.0 * (1.0 - exp(-56.0 * t))
@@ -105,14 +114,14 @@ extension Pocket {
                 } else {
                     f = 206.0 + 390.0 * exp(-85.0 * t)
                 }
-                phase += MathEx.tau * f * invRate
+                phase += FoleySynth.tau * f * invRate
                 filtered += (rng.nextDouble() * 2.0 - 1.0 - filtered) * 0.28
                 var signal = env * (0.74 * sin(phase) + 0.12 * sin(1.63 * phase) + 0.34 * filtered)
                 if id == 2 {
                     let s = sin(Double.pi * Double(i) * invN)
                     signal = filtered * s * s * 0.65
                 }
-                let sample = Int16(MathEx.clamp(signal, -1.0, 1.0) * 5600.0)
+                let sample = Int16(FoleySynth.clamp(signal, -1.0, 1.0) * 5600.0)
                 appendLE16(&bytes, UInt16(bitPattern: sample))
             }
             return bytes

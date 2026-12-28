@@ -1,6 +1,6 @@
 import Foundation
 
-/// 1:1 port of `Effects.cs` — manages all 11 bundled cat sound WAV cues and 5 synthesized Pocket foley cues,
+/// Port of `Effects.cs` — manages 11 bundled cat sound WAV cues and 5 procedurally synthesized foley cues,
 /// software PCM16 volume scaling (`0...100`), WAV header validation, cooldowns, and background playback.
 final class Effects {
     enum EffectsError: Error, CustomStringConvertible {
@@ -23,11 +23,6 @@ final class Effects {
 
     static let extras: [String] = [
         "pop", "love", "tumble", "land", "cheer"
-    ]
-
-    /// v2.3 species voice samples (pal-*.wav), one per companion voice key.
-    static let partnerBank: [String] = [
-        "pal-bee", "pal-butterfly", "pal-campbell", "pal-chick", "pal-chinese", "pal-corn", "pal-crow", "pal-dart", "pal-dog", "pal-duck", "pal-ferret", "pal-fox", "pal-frog", "pal-gecko", "pal-hmm", "pal-king", "pal-ladybird", "pal-laugh", "pal-milk", "pal-mouse", "pal-panda", "pal-parrot", "pal-penguin", "pal-pond", "pal-rabbit", "pal-raccoon", "pal-robo", "pal-seed", "pal-snake", "pal-sparrow", "pal-wall", "pal-weasel", "pal-winter"
     ]
 
     static func voiceKey(_ id: Int) -> String {
@@ -60,7 +55,6 @@ final class Effects {
     private var lastVoice: Double = -1.0
     private var lastSleep: Double = -10.0
     private var sleepStart: Double = 0.0
-    private var lastFoley: Double = -2.0
 
     private(set) var volume: Int = 0
     private(set) var validationErrors: [String] = []
@@ -85,31 +79,9 @@ final class Effects {
         dispose()
     }
 
-    /// Triggers Pocket companion foley cue with exact cooldowns from `Effects.cs`.
-    func doll(_ cue: Pocket.Cue, now: Double) {
-        if volume == 0 || cue == .nap { return }
-        if now - lastFoley < (cue == .none ? 0.245 : 0.105) { return }
-        let index: Int
-        switch cue {
-        case .love:
-            index = 1
-        case .tumble:
-            index = 2
-        case .none:
-            index = 3
-        case .cheer, .wave:
-            index = 4
-        default:
-            index = 0
-        }
-        lastFoley = now
-        play(Effects.extras[index])
-    }
-
     /// Stops current clip and resets all sound cooldown timers.
     func resetScene() {
         stop()
-        lastFoley = -10.0
         lastVoice = -10.0
         lastPat = -10.0
         lastSleep = -10.0
@@ -188,7 +160,7 @@ final class Effects {
     static func loadAndScaleClip(name: String, level: Int) throws -> Data {
         var pcm: [UInt8]
         if let synthIndex = Effects.extras.firstIndex(of: name) {
-            pcm = Pocket.Foley.synthesize(synthIndex)
+            pcm = FoleySynth.synthesizeSample(synthIndex)
         } else {
             guard let rawData = ResourceLoader.loadSoundData("\(name).wav") else {
                 throw EffectsError.missingSound(name)
@@ -230,7 +202,7 @@ final class Effects {
             return
         }
 
-        let bank = Effects.names + Effects.extras + Effects.partnerBank
+        let bank = Effects.names + Effects.extras
         for name in bank {
             let data = try Effects.loadAndScaleClip(name: name, level: clamped)
             players[name] = data
@@ -255,7 +227,7 @@ final class Effects {
             return
         }
 
-        let bank = Effects.names + Effects.extras + Effects.partnerBank
+        let bank = Effects.names + Effects.extras
         for name in bank {
             do {
                 let data = try Effects.loadAndScaleClip(name: name, level: clamped)
@@ -292,9 +264,9 @@ final class Effects {
         let cacheKey = "\(key):\(volume)"
         var bankToInstall: [String: Data] = [:]
         if wantBank && partnerBankKey != cacheKey {
-            let sampleName = "pal-" + key
+            let sampleName = "synth-" + key
             if rawPartnerCache[sampleName] == nil {
-                rawPartnerCache[sampleName] = try? Effects.loadAndScaleClip(name: sampleName, level: 35)
+                rawPartnerCache[sampleName] = PartnerSoundBank.synthesizeVoiceSample(source: key)
             }
             if let sampleData = rawPartnerCache[sampleName],
                let popData = (try? Effects.loadAndScaleClip(name: "pop", level: 35)) ?? nil {

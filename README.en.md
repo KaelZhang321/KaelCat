@@ -4,77 +4,64 @@
 
 # KaelCat for macOS 1.3
 
-**Bring a 3D kitten, Bubu and five bouncing balls to your macOS desktop. Move your mouse to start the show. 🐾💙**
+**85 animated desktop animals, trailing yarn-ball physics, typing companion mode, salary & voice tools — built natively for macOS. 🐾**
 
-100% Native Swift + AppKit + CoreGraphics + CoreAudio · ~6 MB · Zero Dependencies · Offline
+Pure Swift + AppKit + CoreGraphics + CoreAudio · ~6 MB · Zero dependencies · Fully offline
 
 [简体中文](README.md) · [繁體中文](README.zh-Hant.md) · **English**
 
-[🌐 Homepage (GitHub Pages)](https://kaelzhang321.github.io/KaelCat/) · [📦 Download macOS Release](https://github.com/KaelZhang321/KaelCat/releases) · [🐱 See Studio](docs/images/studio-cat-en.png) · [💬 Issues](https://github.com/KaelZhang321/KaelCat/issues)
+[🌐 Website](https://kaelzhang321.github.io/KaelCat/) · [📦 Releases](https://github.com/KaelZhang321/KaelCat/releases) · [💬 Issues](https://github.com/KaelZhang321/KaelCat/issues)
 
-<img src="docs/images/studio-duo-en.png" width="980" alt="KaelCat for macOS Studio in Duo mode: live 60fps preview of Siamese kitten and classic orange Bubu on the left, interactive controls on the right."/>
+<img src="docs/images/studio-animals.png" width="980" alt="KaelCat Studio animal gallery"/>
 
-<sub>A 100% native macOS port of <a href="https://github.com/miniongk/PawCursor">miniongk/PawCursor 2.0</a> — featuring the volumetric 3D kitten, 41 figurines, Duo chase, toy cursors, and 5-language Studio.</sub>
+<sub>Derived from <a href="https://github.com/miniongk/PawCursor">miniongk/PawCursor</a> (v2.3.0 tag, MIT-licensed code). Upstream MIT attribution is preserved. All unlicensed third-party characters, the four excluded Milk Frog looks, and third-party AI-generated voice samples have been physically removed.</sub>
 
 </div>
 
 ---
 
-## Take Your Seat
+## Quick Install
 
-**macOS 13.0+ (Apple Silicon)** · Standalone Native App (~6 MB) · Fully Offline
+**macOS 13.0+ (Apple Silicon)** · Offline, native `.app`
 
 1. Download `KaelCat-1.3-macOS-arm64.dmg` (or `.zip`) from [Releases](https://github.com/KaelZhang321/KaelCat/releases).
-2. Drag `KaelCat.app` into **Applications** and open it.
-   > For ad-hoc signed builds, if macOS warns about an unidentified developer on first launch, right-click `KaelCat.app` → **Open**, or run `xattr -dr com.apple.quarantine /Applications/KaelCat.app`.
-3. Press <kbd>Option</kbd> + <kbd>P</kbd> (or click the paw icon in the macOS menu bar) to toggle **KaelCat Studio**.
-4. Pick a companion under **Partners**, try it in the 60fps stage on the left, then press <kbd>Enter</kbd> or click **Use on desktop**. Press <kbd>Esc</kbd> to keep your current companion.
+2. Drag `KaelCat.app` into Applications and launch.
+   > If macOS blocks first launch, right-click → **Open**, or run `xattr -dr com.apple.quarantine /Applications/KaelCat.app`.
+3. Press <kbd>Option</kbd> + <kbd>P</kbd> (or click the menu-bar paw) to open **KaelCat Studio**.
 
-On the desktop, clicks pass straight through the overlay to apps underneath.
+Desktop overlays are click-through and never steal focus.
 
-> **Global click & scroll permissions**: Mouse tracking and the <kbd>Option</kbd> + <kbd>P</kbd> hotkey work immediately with **zero permissions**. To enable paw swats and rolls when other apps are focused, grant `KaelCat` access in **System Settings → Privacy & Security → Accessibility / Input Monitoring**.
-
----
-
-## Who’s Joining You Today?
-
-| Companion | Highlights | Preview |
-| --- | --- | --- |
-| **[Cats](docs/images/studio-cat-en.png)**<br>12 coats × 16 actions | Real-time 3D skeletal IK + CPU volumetric fur rasterizer. Left/right/middle click to swat, pet the head to purr, plus face wash, kneading, pounce & triple swat. | <img src="docs/images/studio-cat-en.png" width="260" alt="12 cat coats"/> |
-| **[Bubu](docs/images/studio-bubu-en.png)**<br>23 looks | Lathed 3D-lit volumetric figurine engine. Pick classic orange Bubu for the landing grin, starry eyes on cheer, and hearts on right-click. | <img src="docs/images/studio-bubu-en.png" width="260" alt="23 Bubu looks"/> |
-| **[Balls](docs/images/studio-five-en.png)**<br>15 + 1 | Choose any of 15 solo designs or put all five together for a middle-click relay wave across your screen. | <img src="docs/images/studio-five-en.png" width="260" alt="All five balls"/> |
-| **[Duo](docs/images/studio-duo-en.png)**<br>Siamese × Bubu | Bubu hops, the Siamese kitten chases, and Bubu vaults cleanly over the kitten’s head on reversals. | <img src="docs/images/studio-duo-en.png" width="260" alt="Duo mode"/> |
+> **Permissions**: Cursor tracking and hotkeys need zero permissions. Typing-companion mode and global click swats use macOS Input Monitoring (`System Settings → Privacy & Security → Input Monitoring → KaelCat`). KaelCat uses a fixed local signing certificate identity so permissions persist across updates.
 
 ---
 
-## Native macOS Engineering
+## Highlights
 
-- **Ultra-lightweight**: Compiled arm64 Swift binary + all assets in a single **6.0 MB** `.app` (~50 MB RAM).
-- **Retina HiDPI & Multi-Monitor**: Renders natively at display `backingScaleFactor` across multi-monitor macOS desktops.
-- **Screen Sharing Privacy**: Uses native `NSWindow.sharingType = .none` to stay invisible during screenshots and video calls.
-- **SIP-Safe Toy Cursors & Laser Trail**: Procedural Laser Dot, Dried Fish, Yarn Ball, Feather Wand, Toy Mouse, and custom PNG/ICNS import rendered via a zero-latency click-through cursor overlay + native `NSCursor` inside Studio.
-- **Typing Companion Mode**: While you type in any app, the kitten hops to a spot straight above the mouse cursor (~88 pt) and plays by itself (face wash, kneading, butterfly batting, stretch, spins…), so the text line you are editing stays clear. It returns to the cursor about 2.5 s after the keyboard goes idle. Global keyboard activity needs `KaelCat` enabled under System Settings → Privacy & Security → Input Monitoring.
-- **Random Quip Bubbles**: Every 35–80 seconds or so the kitten pops a thought balloon above its head with one snarky line, holds it for 4–6 seconds, then fades it out — and it steps aside while you type so the text line stays clear. Toggle it under **Studio → Settings → Cat quips**, or click **Edit quips** and type your own, **one phrase per line (press Return to separate)**; save an empty list or hit **Restore defaults** to bring back the built-in 100 lines. Custom lines live in `~/Library/Application Support/PawCursorFusion/quips.txt`.
-- **5 Languages & Auto Dark Mode**: Simplified Chinese, Traditional Chinese, English, Japanese, and Korean; follows macOS Light/Dark appearance automatically.
+- **85 Animals Across 14 Categories**: Cat coats, red pandas, foxes, shiba inu, rabbits, penguins, raccoons, hamsters, snakes, geckos, frogs, insects, ferrets, weasels, birds and more — all rendered with real-time 3D IK and CPU volumetric fur shading.
+- **Gravity Yarn String & Ball Play**: A 2.5D shaded yarn ball hangs from the cursor tail with natural pendulum physics. Animals periodically stalk, pounce, and bat the ball at randomized intervals; play/rest durations are configurable (play in seconds, rest in minutes).
+- **Typing Companion Mode**: When you type, the animal plays above the cursor rather than covering the text you are reading, then returns after you stop typing.
+- **Actions & Mood**: 16 actions plus spin-to-faint and tsundere ("嘴硬") interactions with a lightweight mood model.
+- **Quips, Salary & Voice Tools**:
+  - Custom quips separated by Return (falls back to 100 built-in lines when empty).
+  - **Salary Calculator**: Enter monthly pay, work hours and workdays to compute hourly pay; optionally announce how much you've earned so far at every whole hour, rendered in the same bubble component.
+  - **Voice & Daily Vocabulary**: TTS playback for text, salary and a daily randomized set of words (spoken in English + Chinese translation at random times each day).
 
 ---
 
-## Building & Self-Testing on macOS
-
-Requires macOS 13.0+ and Xcode Command Line Tools (Swift 5.9+):
+## Build & Test
 
 ```bash
 ./scripts/build_macos_app.sh
 ./build/KaelCat.app/Contents/MacOS/KaelCat --test
-open build/KaelCat.app
+./scripts/package_release.sh 1.3
 ```
 
 CLI flags: `--studio`, `--desktop`, `--exit`, `--test`.
 
 ---
 
-## Credits & License
+## Attribution & License
 
-- Native macOS port of **[miniongk/PawCursor 2.0](https://github.com/miniongk/PawCursor)**. Huge thanks to miniongk for the original architecture and artwork pipeline.
-- Originally inspired by **[Bitan Paul’s Cat Cursor](https://www.catcursor.space/)**.
-- Source code is licensed under the **[MIT License](LICENSE)**. Per upstream [NOTICE.txt](NOTICE.txt), the Bubu and five-ball character designs, artwork, logos, and derived images are excluded from the MIT code license and remain the property of their respective rights holders.
+- Core 3D rasterization and motion architecture derived from **[miniongk/PawCursor](https://github.com/miniongk/PawCursor)** (`v2.3.0` MIT tag). Original code copyright `Copyright (c) 2026 miniongk` and the MIT license text are retained in [LICENSE](LICENSE).
+- Original inspiration: [Bitan Paul's Cat Cursor](https://www.catcursor.space/).
+- See [NOTICE.txt](NOTICE.txt) for details on excluded third-party designs and replaced audio samples.

@@ -44,13 +44,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var catModel: Cat?
     private var catDensity: Int = 0
     private let roster = Roster()
-    private let companions = Companions()
     private let effects: Effects
     private let globalInput = GlobalInput()
 
     // Windows & UI
     private var catOverlay: DesktopOverlayWindow?
-    private var pocketOverlay: DesktopOverlayWindow?
     private var catBuffer: PixelBuffer?
     private var side: Int = 0
     private lazy var studio = StudioWindow()
@@ -221,20 +219,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     static func hasArtwork() -> Bool {
-        guard let parts = ResourceLoader.loadAssetData("Parts.bin"),
-              let shelf = ResourceLoader.loadAssetData("Shelf.png") else {
-            return false
-        }
-        return sha256Hex(of: parts) == "E631D63670711FB5BE36BEA0B6C408A790CFA0A245DE4A406326AB9D2221E274"
-            && sha256Hex(of: shelf) == "FD8FDBE36B2439CF245B0147D19F40A4F1AE3DC8D13ED934E6F37F4539123B5E"
+        return ResourceLoader.loadAssetData("cat1.png") != nil
     }
+
 
     // MARK: - Application Lifecycle
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         catOverlay = DesktopOverlayWindow(title: "KaelCat")
-        pocketOverlay = DesktopOverlayWindow(title: "KaelCat · Partners")
         laserOverlay = LaserOverlay()
         yarnStringOverlay = YarnStringOverlay()
         quipBubble = QuipBubble()
@@ -306,7 +299,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         yarnStringOverlay?.hideOverlay()
         yarnStringOverlay?.dispose()
         catOverlay?.dispose()
-        pocketOverlay?.dispose()
         quipBubble?.dispose()
         quipBubble = nil
         reminderBubble?.dispose()
@@ -315,8 +307,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         featureBubble = nil
         studio.dispose()
         effects.dispose()
-        Pocket.Art.release()
-        Pocket.Shelf.release()
         catModel = nil
         catBuffer = nil
         if let item = statusItem {
@@ -589,7 +579,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return pool[idx]
     }
 
-    // MARK: - Wiring Studio & Companions
+    // MARK: - Wiring Studio
 
     private func connectPartners() {
         studio.onVisibilityChanged = { [weak self] _ in
@@ -623,10 +613,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         studio.onPreviewSound = { [weak self] cat, id in
             guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
             self.effects.partnerStep(id: id, state: cat.state, now: self.elapsed(), orange: Cat.usesChirp(id), hit: cat.hit, voice: cat.voice, motionCue: cat.motionCue)
-        }
-        studio.onFigureSound = { [weak self] cue in
-            guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
-            self.effects.doll(cue, now: self.elapsed())
         }
         studio.onCursorPicked = { [weak self] id in
             guard let self else { return }
@@ -948,10 +934,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         studio.onQuitRequested = { [weak self] in
             self?.quitApp()
         }
-        companions.sound = { [weak self] cue in
-            guard let self, !self.studio.isVisible && !self.paused else { return }
-            self.effects.doll(cue, now: self.elapsed())
-        }
     }
 
     private var activeQuipLines: [String] { Quips.lines(forPreset: quipPreset, custom: quipLines) }
@@ -1031,7 +1013,6 @@ private func currentKeyPermissionIssue() -> Int {
     private func applyCaptureAffinity() {
         if testMode { return }
         catOverlay?.setCapture(hideFromCapture)
-        pocketOverlay?.setCapture(hideFromCapture)
         laserOverlay?.setCaptureHide(hideFromCapture)
         yarnStringOverlay?.setCaptureHide(hideFromCapture)
         privacyReady = true
@@ -1225,17 +1206,7 @@ private func currentKeyPermissionIssue() -> Int {
         }
         if !loaded {
             let volIdx = AppController.levels.firstIndex(of: volume) ?? 2
-            let legacy = Pocket.Settings()
-            if !testMode && legacy.read() {
-                roster.importLegacy(
-                    coat: coat, size: selected, volume: volIdx,
-                    figure: legacy.figure, liveSize: legacy.size,
-                    follow: legacy.follow, corner: legacy.corner,
-                    location: legacy.location, mute: legacy.mute
-                )
-            } else {
-                roster.importLegacy(coat: coat, size: selected, volume: volIdx)
-            }
+            roster.importLegacy(coat: coat, size: selected, volume: volIdx)
         }
         syncCoat()
         artReady = AppController.hasArtwork()
@@ -1251,19 +1222,9 @@ private func currentKeyPermissionIssue() -> Int {
     }
 
     private func validateRole(_ role: Partner) -> Bool {
-        if !role.isValid { return false }
-        if role.kind == Partner.cat { return true }
-        if !artReady { return false }
-        let frame = PixelBuffer(width: 365, height: 262)
-        let cat: Cat? = role.isDuo ? Cat(density: 2) : nil
-        let probe = Companions()
-        let p = Pocket.Vec(236, 146)
-        probe.start(role, bounds: CGRect(x: 0, y: 0, width: 365, height: 262), dpi: 1, pointer: p, stage: true)
-        probe.step(0.016, p, false)
-        probe.draw(frame.context, cat)
-        Pocket.Shelf.paint(frame.context, id: role.artId, x: 12, y: 12, scale: 16)
-        return true
+        return role.kind == Partner.cat && role.isValid
     }
+
 
     private func flushInput() {
         lastTime = elapsed()
@@ -1281,7 +1242,6 @@ private func currentKeyPermissionIssue() -> Int {
         currentQuip = nil
         quipBubble?.hide()
         catOverlay?.hide()
-        pocketOverlay?.hide()
         laserOverlay?.hideOverlay()
         yarnStringOverlay?.hideOverlay()
         effects.resetScene()
@@ -1338,7 +1298,7 @@ private func currentKeyPermissionIssue() -> Int {
     // MARK: - Surface & Cat Renderer
 
     private func createCatSurface() {
-        let baseScale = roster.current.isDuo ? (companions.unit / Double(dpi)) : roster.current.catScale
+        let baseScale = roster.current.catScale
         scale = baseScale
         let n = min(960, Int(ceil(216.0 * scale * Double(dpi))))
         if n == side && catBuffer != nil { return }
@@ -1483,11 +1443,6 @@ private func currentKeyPermissionIssue() -> Int {
         let input = sampleLiveInput()
         let role = roster.current
 
-        if role.kind != Partner.cat {
-            renderCompanions(input: input)
-            count += 1
-            return
-        }
 
         if quipsEnabled, !reduceMotion, !paused, quipTriggerMode == 2, (input.raw & 1) != 0, currentReminder == nil {
             let nowQ = elapsed()
@@ -1672,8 +1627,7 @@ private func currentKeyPermissionIssue() -> Int {
                 logicalSize: CGSize(width: logicalSide, height: logicalSide),
                 opacity: 255
             )
-            pocketOverlay?.hide()
-        }
+            }
         updateQuip(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
         updateReminder(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
         updateFeatureCard(now: liveInput.time)
@@ -1724,72 +1678,6 @@ private func currentKeyPermissionIssue() -> Int {
         }
     }
 
-    private func renderCompanions(input: FrameSample) {
-        if currentQuip != nil {
-            currentQuip = nil
-            quipBubble?.hide()
-        }
-        let role = roster.current
-        let anchorPt = role.isFixed ? role.pin : input.pointer
-        let pointer = Pocket.Vec(Double(input.pointer.x), Double(input.pointer.y))
-        let scr = GlobalInput.screen(forTopLeft: anchorPt)
-        let screenID = (scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) ?? 0
-        let work = GlobalInput.workAreaTopLeft(forTopLeft: anchorPt)
-        let monScale = max(1.0, scr.backingScaleFactor)
-
-        if !ready || screenID != currentScreenID || work != pocketArea || abs(monScale - dpi) > 0.01 || count % 80 == 0 {
-            if !ready || work != pocketArea || screenID != currentScreenID || abs(monScale - dpi) > 0.01 {
-                currentScreenID = screenID
-                dpi = monScale
-                pocketArea = work
-                // On macOS logical points are 1.0 DPI-normalized; pass dpi=1.0 into logical scene and render at monScale Retina!
-                companions.start(role, bounds: work, dpi: 1.0, pointer: pointer, stage: false)
-                if role.isDuo { createCatSurface() }
-                ready = true
-            }
-        }
-
-        if (input.raw != 0 || input.scroll != 0) && GlobalInput.workAreaTopLeft(forTopLeft: input.pointer).contains(input.pointer) {
-            companions.react(input.raw, input.scroll, pointer)
-        }
-        companions.step(input.dt, pointer, true)
-
-        if role.isDuo {
-            let foot = companions.duet.catFoot
-            let unitPx = Float(companions.unit * Double(dpi))
-            let posPx = paintCat(
-                x: foot.x * Double(dpi),
-                y: foot.y * Double(dpi),
-                unit: unitPx,
-                coatId: 6,
-                posture: companions.duet.cat.pose,
-                time: companions.actors.time
-            )
-            if let buf = catBuffer {
-                let logicalSide = CGFloat(side) / dpi
-                catOverlay?.present(
-                    buffer: buf,
-                    topLeftOrigin: CGPoint(x: posPx.x / dpi, y: posPx.y / dpi),
-                    logicalSize: CGSize(width: logicalSide, height: logicalSide),
-                    opacity: 255
-                )
-            }
-        } else {
-            catOverlay?.hide()
-        }
-
-        let op = companions.opacityAt(pointer, input.dt)
-        pocketOverlay?.placeScene(companions.actors, opacity: op, backingScale: dpi)
-
-        if input.time > raiseTime {
-            if role.isDuo { catOverlay?.raiseToTop() }
-            pocketOverlay?.raiseToTop()
-            raiseTime = input.time + 3.0
-        }
-
-        let nextMs: Double = (companions.actors.sleeping && companions.calm) ? 64 : (companions.calm ? 32 : 10)
-        scheduleTimer(intervalMs: nextMs)
-    }
 
     // MARK: - Random Quips (speech bubble above the kitten)
 
@@ -2241,9 +2129,9 @@ private func currentKeyPermissionIssue() -> Int {
         do {
             let t0 = CFAbsoluteTimeGetCurrent()
 
-            // 1. Verify embedded artwork digests (Parts.bin & Shelf.png)
+            // 1. Verify embedded cat artwork exists
             guard hasArtwork() else {
-                throw MotionChecks.CheckError(message: "Embedded artwork Parts.bin / Shelf.png missing or checksum mismatch")
+                throw MotionChecks.CheckError(message: "Embedded cat artwork missing")
             }
 
             // 2. Run 848-frame DesktopCat live simulation (14 coats, 16 actions, 3 timed paw hits, yarn, queued voice, 11 WAVs)
@@ -2327,7 +2215,7 @@ private func currentKeyPermissionIssue() -> Int {
             // 3. MotionChecks (30 / 60 / 120 Hz)
             try MotionChecks.verify()
 
-            // 4. FusionChecks (53 gallery choices, legacy import, 5-ball wave, 3 duet rehearsals)
+            // 4. FusionChecks (animal-only gallery, legacy import, Roster storage and procedural voices)
             try FusionChecks.verify()
 
             // 5. Locale integrity (5 languages, 14 coats, 12 actions)
@@ -2542,24 +2430,15 @@ private func currentKeyPermissionIssue() -> Int {
                 }
                 saveSnap("studio-cat.png", kind: Partner.cat, id: 1, lang: 0, tab: 0, dark: false)
                 saveSnap("studio-cat-dark.png", kind: Partner.cat, id: 0, lang: 0, tab: 0, dark: true)
-                saveSnap("studio-bubu.png", kind: Partner.bubu, id: 0, lang: 0, tab: 0, dark: false)
-                saveSnap("studio-five.png", kind: Partner.balls, id: Partner.allFive, lang: 0, tab: 0, dark: false)
-                saveSnap("studio-five-dark.png", kind: Partner.balls, id: Partner.allFive, lang: 0, tab: 0, dark: true)
-                saveSnap("studio-duo.png", kind: Partner.pair, id: 0, lang: 0, tab: 0, dark: false)
                 saveSnap("studio-cursor.png", kind: Partner.cat, id: 3, lang: 0, tab: 1, dark: true)
                 saveSnap("studio-volume.png", kind: Partner.cat, id: 6, lang: 0, tab: 3, dark: false)
                 saveSnap("studio-cat-en.png", kind: Partner.cat, id: 1, lang: 2, tab: 0, dark: false)
-                saveSnap("studio-bubu-en.png", kind: Partner.bubu, id: 0, lang: 2, tab: 0, dark: false)
-                saveSnap("studio-five-en.png", kind: Partner.balls, id: Partner.allFive, lang: 2, tab: 0, dark: true)
-                saveSnap("studio-duo-en.png", kind: Partner.pair, id: 0, lang: 2, tab: 0, dark: false)
             }
             studioProbe.dispose()
 
-            Pocket.Art.release()
-            Pocket.Shelf.release()
 
             let ms = Int(((CFAbsoluteTimeGetCurrent() - t0) * 1000.0).rounded())
-            print("PASS: \(Partner.catCount + 23 + 16) gallery choices, legacy import, independent preferences, five-ball wave and companion cues, 3 duet rehearsals at 30/60/120 Hz")
+            print("PASS: \(AnimalBook.companionCount) animal gallery choices, Roster storage migration and legacy non-animal rejection")
             print("PASS: \(testFrames) frames / \(AnimalBook.companionCount) companions / 16 actions / 3 timed paw hits / 11 embedded cues")
             print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
             // Optional developer export of companion gallery portraits (catN.png)

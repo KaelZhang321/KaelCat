@@ -1,14 +1,14 @@
 import Foundation
 import CoreGraphics
 
-// Port of tools/animals/WildGeometry.cs, SmallBodies.cs, MilkFrog.cs & MilkSigil.cs
-// (PawCursor 2.3.0, MIT). Wild companions: milk frogs, snakes, geckos, frogs, insects.
+// Port of tools/animals/WildGeometry.cs & SmallBodies.cs (PawCursor v2.3.0, MIT).
+// Wild companions: snakes, geckos, frogs, insects.
 extension Cat {
     static let wDetail = 65, wEye = 66, wBlack = 67, wLight = 68, wFoot = 69, wTip = 70, wSmile = 71
     static let wSoft = 72, wFlesh = 73, wGlove = 74, wBoot = 75, wStripe = 76, wTrim = 77, wLabel = 78
     static let wWing = 79, wCover = 80, snakeEdge = 92, spiralCount = 69
 
-    var isPearLayout: Bool { animal?.gait == .pear }
+    var isPearLayout: Bool { false }
     var isLemon: Bool { animal?.layout == .lemon }
     var isShorts: Bool { animal?.layout == .shorts }
 
@@ -55,7 +55,7 @@ extension Cat {
 
     func wildBuild() {
         yarnRadius = 0
-        if isPearLayout { milkFrog() } else { littleBuild() }
+        littleBuild()
         garment()
         if p.stretch > 0.06 {
             yarnRadius = 9.45 * Ease.ramp(p.stretch, 0.06, 0.42)
@@ -112,7 +112,7 @@ extension Cat {
         case Self.wStripe: c = fur
         case Self.wTrim: c = Self.blend(patternPaint, bellyPaint, 0.58)
         case Self.wLabel: c = overlayPaint
-        default: c = isPearLayout ? pearColour(q, id) : littleColour(q, id)
+        default: c = littleColour(q, id)
         }
         var k = isPearLayout ? 0.31 : 0.247
         if id == Self.wEye { k *= 0.76 }

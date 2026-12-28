@@ -241,12 +241,8 @@ enum StudioAndMotionChecks {
                 throw MotionChecks.CheckError(message: "Sparrow scale expected 0.8, got \(AnimalBook.scale(id))")
             }
         }
-        _ = MilkSigil.coverage.count
-        for sc in 1...4 {
-            _ = MilkSigil.paint(0xffe8a832, 0xffffd870, 0.12, -0.2, 0.8, sc)
-        }
         // Species portraits must render non-empty square buffers via the shared helper.
-        for id in [16, 59, 63, 69, 72, 75, 80, 82, 87] {
+        for id in [16, 58, 63, 69, 72, 75, 80, 82, 87] {
             guard let buf = Cat.portraitBuffer(id), buf.width == buf.height, buf.width > 40 else {
                 throw MotionChecks.CheckError(message: "portraitBuffer failed for id \(id)")
             }
@@ -296,9 +292,9 @@ enum StudioAndMotionChecks {
 
         // Roster ignores non-animal selections and migrates legacy active slots.
         let r = Roster()
-        r.select(Partner.make(Partner.bubu, 0))
-        r.select(Partner.make(Partner.balls, Partner.allFive))
-        r.select(Partner.make(Partner.pair, 0))
+        r.select(Partner.make(1, 0))
+        r.select(Partner.make(2, 40))
+        r.select(Partner.make(3, 0))
         if r.active != Partner.cat || r.current.kind != Partner.cat {
             throw MotionChecks.CheckError(message: "Roster.select accepted non-animal partner")
         }

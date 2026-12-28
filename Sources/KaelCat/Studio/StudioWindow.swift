@@ -76,7 +76,6 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onMuteRequested: (() -> Void)?
     var onRolePreviewed: ((Int) -> Void)?
     var onPreviewSound: ((Kitten, Int) -> Void)?
-    var onFigureSound: ((Pocket.Cue) -> Void)?
     var onCursorPicked: ((Int) -> Void)?
     var onCustomCursorRequested: (() -> Void)?
     var onLaserTrailToggled: (() -> Void)?
@@ -161,14 +160,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var recording: Bool = false
 
     // Simulation & UI state
-    let cast = Companions()
-    var drafts: [Partner] = [
-        Partner.make(Partner.cat, 0),
-        Partner.make(Partner.bubu, 0),
-        Partner.make(Partner.balls, Partner.allFive),
-        Partner.make(Partner.pair, 0)
-    ]
-    var family: Int = 0 // Always 0: only animal partners are offered (卜卜/五球/双宠 removed).
+    var drafts: [Partner] = Array(repeating: Partner.make(Partner.cat, 0), count: 4)
+    var family: Int = 0 // Animal companions only
     var page: Int = 0
     var pressedId: Int = -1
     var places: Bool = false
@@ -241,9 +234,6 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
     override init() {
         super.init()
-        cast.sound = { [weak self] cue in
-            self?.onFigureSound?(cue)
-        }
     }
 
     deinit {
@@ -372,9 +362,6 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         current = next
         words = Words(next.lang)
         refreshCustomThumb()
-        if family != 0 {
-            selectFamily(0)
-        }
         if toyChanged && inside {
             applyHoverCursor()
         }
@@ -512,7 +499,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func selectFamily(_ id: Int) {
-        // Partner families 卜卜/五球/双宠 are removed: every family request resolves to animals.
+        // Only animal companions are selectable.
         family = 0
         drafts[0].kind = Partner.cat
         editingLook = false
@@ -550,23 +537,14 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
         let calm = previewKitten.state == "idle" || previewKitten.state == "sit"
         let nextIntervalMs: Int
-        if family == 0 {
-            if previewKitten.state == "sleep" {
-                nextIntervalMs = 45
-            } else if calm && !inside && currentActionLabel.isEmpty {
-                nextIntervalMs = 28
-            } else {
-                nextIntervalMs = 16
-            }
+                if previewKitten.state == "sleep" {
+            nextIntervalMs = 45
+        } else if calm && !inside && currentActionLabel.isEmpty {
+            nextIntervalMs = 28
         } else {
-            if cast.actors.sleeping {
-                nextIntervalMs = 50
-            } else if cast.calm {
-                nextIntervalMs = 30
-            } else {
-                nextIntervalMs = 16
-            }
+            nextIntervalMs = 16
         }
+    
         if nextIntervalMs != currentTimerIntervalMs {
             startStageTimer(intervalMs: nextIntervalMs)
         }
@@ -584,69 +562,56 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         }
         let yarnAnchor = inside ? stagePointer : CGPoint(x: stage.width * 0.5, y: 64)
         stageYarn.step(dt: dt, pointer: yarnAnchor, time: now)
-        if family == 0 {
-            let u = Double(kittenZoom)
-            stageYarn.ballScale = CGFloat(kittenZoom / 1.16)
-            let ballStage = CGPoint(x: min(277, max(83, stageYarn.ballCenter.x)), y: min(225, max(165, stageYarn.ballCenter.y)))
-            previewPlay.pace = max(0, min(3, current.yarnPace))
-            let rc = max(0, min(YarnPlayController.restMinutesChoices.count - 1, current.yarnRestChoice))
-            previewPlay.customRestMinutes = YarnPlayController.restMinutesChoices[rc]
-            var playDec: YarnPlayController.Decision? = nil
-            var stagePlayActive = false
-            if current.yarnString && inside {
-                let pd = previewPlay.step(dt: dt, catGround: CGPoint(x: previewKitten.x, y: previewKitten.y), ball: ballStage, catState: previewKitten.state)
-                if pd.engaged {
-                    playDec = pd
-                    stagePlayActive = true
-                }
+                let u = Double(kittenZoom)
+        stageYarn.ballScale = CGFloat(kittenZoom / 1.16)
+        let ballStage = CGPoint(x: min(277, max(83, stageYarn.ballCenter.x)), y: min(225, max(165, stageYarn.ballCenter.y)))
+        previewPlay.pace = max(0, min(3, current.yarnPace))
+        let rc = max(0, min(YarnPlayController.restMinutesChoices.count - 1, current.yarnRestChoice))
+        previewPlay.customRestMinutes = YarnPlayController.restMinutesChoices[rc]
+        var playDec: YarnPlayController.Decision? = nil
+        var stagePlayActive = false
+        if current.yarnString && inside {
+            let pd = previewPlay.step(dt: dt, catGround: CGPoint(x: previewKitten.x, y: previewKitten.y), ball: ballStage, catState: previewKitten.state)
+            if pd.engaged {
+                playDec = pd
+                stagePlayActive = true
             }
-            let chasePoint = playDec?.target ?? (current.yarnString ? stageYarn.ballCenter : stagePointer)
-            let f = FrameInput(
-                time: now,
-                dt: dt,
-                x: inside ? max(83.0, min(277.0, Double(chasePoint.x))) : Double(stage.width) * 0.5 - 29.55 * u,
-                y: inside ? max(171.0, min(235.0, Double(chasePoint.y))) : Double(stage.height) * 0.791 + 11.07 * u,
-                width: Double(stage.width),
-                height: Double(stage.height),
-                unit: u,
-                toy: playDec?.toy ?? current.cursorToy,
-                reset: stageReset,
-                toyReaction: playDec != nil ? true : current.toyReaction,
-                demo: queuedPreviewDemo
-            )
-            queuedPreviewDemo = ""
-            var vf = f
-            vf.resident = selection.id
-            if let pd = playDec, pd.triggerPounce, previewKitten.state != "pounce", queuedPreviewDemo.isEmpty {
-                previewKitten.triggerPlayPounce(pixelsX: vf.x, pixelsY: vf.y, unit: vf.unit)
-            }
-            if let pd = playDec {
-                vf.press = pd.press
-            }
-            previewKitten.step(vf)
-            if stagePlayActive {
-                let ballNow = stageYarn.ballCenter
-                let dxB = Double(ballNow.x - CGFloat(previewKitten.x)), dyB = Double(ballNow.y - CGFloat(previewKitten.y))
-                let distB = hypot(dxB, dyB)
-                if previewKitten.hit != 0 && distB < 165 {
-                    let dirX = distB > 1 ? CGFloat(dxB / distB) : CGFloat(1)
-                    stageYarn.applyStrike(velocityX: dirX * 520, velocityY: -390)
-                }
-            }
-            onPreviewSound?(previewKitten, selection.id)
-        } else {
-            let point = Pocket.Vec(Double(stagePointer.x), Double(stagePointer.y))
-            if stageReset {
-                cast.start(
-                    selection,
-                    bounds: CGRect(x: 0, y: 0, width: stage.width, height: stage.height),
-                    dpi: 1.0,
-                    pointer: point,
-                    stage: true
-                )
-            }
-            cast.step(dt, point, inside)
         }
+        let chasePoint = playDec?.target ?? (current.yarnString ? stageYarn.ballCenter : stagePointer)
+        let f = FrameInput(
+            time: now,
+            dt: dt,
+            x: inside ? max(83.0, min(277.0, Double(chasePoint.x))) : Double(stage.width) * 0.5 - 29.55 * u,
+            y: inside ? max(171.0, min(235.0, Double(chasePoint.y))) : Double(stage.height) * 0.791 + 11.07 * u,
+            width: Double(stage.width),
+            height: Double(stage.height),
+            unit: u,
+            toy: playDec?.toy ?? current.cursorToy,
+            reset: stageReset,
+            toyReaction: playDec != nil ? true : current.toyReaction,
+            demo: queuedPreviewDemo
+        )
+        queuedPreviewDemo = ""
+        var vf = f
+        vf.resident = selection.id
+        if let pd = playDec, pd.triggerPounce, previewKitten.state != "pounce", queuedPreviewDemo.isEmpty {
+            previewKitten.triggerPlayPounce(pixelsX: vf.x, pixelsY: vf.y, unit: vf.unit)
+        }
+        if let pd = playDec {
+            vf.press = pd.press
+        }
+        previewKitten.step(vf)
+        if stagePlayActive {
+            let ballNow = stageYarn.ballCenter
+            let dxB = Double(ballNow.x - CGFloat(previewKitten.x)), dyB = Double(ballNow.y - CGFloat(previewKitten.y))
+            let distB = hypot(dxB, dyB)
+            if previewKitten.hit != 0 && distB < 165 {
+                let dirX = distB > 1 ? CGFloat(dxB / distB) : CGFloat(1)
+                stageYarn.applyStrike(velocityX: dirX * 520, velocityY: -390)
+            }
+        }
+        onPreviewSound?(previewKitten, selection.id)
+    
         stageReset = false
     }
 
@@ -669,41 +634,24 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         badge(label, dur)
     }
 
-    func doFigure(_ key: Int) {
-        guard key >= 0 && key < words.moves.count else { return }
-        if stageReset { stepPreview(0.016) }
-        if family == 0 { return }
-        let direction = Double(stagePointer.x) < Double(stage.width) * 0.5 ? -1 : 1
-        cast.demo(key, direction)
-        activeExpression = (key == 6 || key == 7) ? key : 10
-        let label = key == 10 ? "" : (key >= 0 && key < words.moves.count ? words.moves[key] : "")
-        let dur: Double = key == 8 ? 6.25 : (key == 4 ? 1.9 : (key == 5 ? 2.75 : 1.18))
-        badge(label, dur)
-    }
 
     func trySound() {
-        if family == 0 {
-            doCat(3)
-        } else {
-            doFigure(0)
-        }
+                doCat(3)
+    
     }
 
     func chooseId(_ id: Int) {
         family = 0
+        drafts[0].kind = Partner.cat
+        drafts[0].spot = -1
         var candidate = drafts[0]
-        candidate.kind = Partner.cat
         candidate.id = id
         guard candidate.isValid else { return }
         drafts[0].id = id
         editingLook = false
         colorPart = 0
-        if family == 0 {
-            let ids = filteredIds()
-            page = ids.firstIndex(of: id).map { max(0, $0 / 15) } ?? 0
-        } else if family == 1 {
-            page = max(0, min(1, Pocket.Shelf.indexOf(id) / 12))
-        }
+        let ids = filteredIds()
+        page = ids.firstIndex(of: id).map { max(0, $0 / 15) } ?? 0
         resetStage()
     }
 
@@ -718,13 +666,6 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         }
     }
 
-    func locate(_ position: CGPoint) {
-        if !selection.isFigure { return }
-        drafts[family].pin = position
-        drafts[family].spot = 4
-        places = false
-        invalidate()
-    }
 
     func findZone(_ clientPt: CGPoint) -> (tag: String, index: Int)? {
         let lx = clientPt.x / dpi
@@ -782,16 +723,11 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         let found = findZone(pt)
         let tag = found?.tag ?? ""
         if tag == "stage" {
-            if family == 0 {
-                if now - lastWheelCatTime > 0.25 {
-                    lastWheelCatTime = now
-                    doCat(7)
-                }
-            } else {
-                if stageReset { stepPreview(0.016) }
-                cast.react(0, -delta, Pocket.Vec(Double(stagePointer.x), Double(stagePointer.y)))
-                badge(words.moves[2], 1.1)
+                        if now - lastWheelCatTime > 0.25 {
+                lastWheelCatTime = now
+                doCat(7)
             }
+        
             return
         }
         if family == 1 && activeTab == 0 && pt.x / dpi > Self.rx {
@@ -825,11 +761,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
                 return
             }
             let i = button == 2 ? 2 : (button == 1 ? 1 : 0)
-            if family == 0 {
-                doCat(4 + i)
-            } else {
-                doFigure(i == 2 ? (selection.isGroup ? 4 : 3) : i)
-            }
+                        doCat(4 + i)
+        
             return
         }
 
@@ -862,13 +795,6 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             }
             return true
         }
-        // F2
-        if keyCode == 120 && selection.isFigure {
-            let ml = NSEvent.mouseLocation
-            let h = CursorToys.primaryScreenHeight()
-            locate(CGPoint(x: round(ml.x), y: round(h - ml.y)))
-            return true
-        }
         // Return / Keypad Enter
         if keyCode == 36 || keyCode == 76 {
             confirm()
@@ -891,29 +817,15 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
                 family = 0
                 drafts[0].kind = Partner.cat
-                if family == 0 {
-                    let ids = filteredIds().isEmpty ? AnimalBook.galleryIds : filteredIds()
-                    let total = ids.count
-                    guard total > 0 else { return true }
-                    let step = keyCode == 123 ? -1 : keyCode == 124 ? 1 : keyCode == 126 ? -5 : 5
-                    let cur = ids.firstIndex(of: selection.id) ?? 0
-                    let next = ids[max(0, min(total - 1, cur + step))]
-                    chooseId(next)
-                    return true
-                }
-                let columns = family == 1 ? 4 : 5
-                let total = family == 1 ? 23 : 16
-                let offset: Int
-                switch keyCode {
-                case 123: offset = -1
-                case 124: offset = 1
-                case 126: offset = -columns
-                default: offset = columns
-                }
-                let currentIndex = Pocket.Shelf.indexOf(selection.id)
-                let next = (currentIndex + total + offset) % total
-                chooseId(Pocket.Shelf.idAt(balls: family == 2, position: next))
+                                let ids = filteredIds().isEmpty ? AnimalBook.galleryIds : filteredIds()
+                let total = ids.count
+                guard total > 0 else { return true }
+                let step = keyCode == 123 ? -1 : keyCode == 124 ? 1 : keyCode == 126 ? -5 : 5
+                let cur = ids.firstIndex(of: selection.id) ?? 0
+                let next = ids[max(0, min(total - 1, cur + step))]
+                chooseId(next)
                 return true
+            
             }
         }
         return false
@@ -988,7 +900,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             page = 0
             let ids = filteredIds()
             if let first = ids.first, !ids.contains(selection.id) {
-                drafts[family].id = first
+                drafts[0].id = first
                 resetStage()
             }
             invalidate()
@@ -1052,26 +964,17 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             chooseId(ids[k])
         case "size":
             guard idx >= 0 && idx < loc.sizes.count else { return }
-            drafts[family].size = idx
+            drafts[0].size = idx
             resetStage()
         case "place":
             places.toggle()
             invalidate()
         case "spot":
-            guard idx >= -1 && idx <= 4 else { return }
-            if idx != 4 {
-                drafts[family].spot = idx
-                if idx >= 0 {
-                    let wf = windowFrameTopLeft
-                    drafts[family].pin = CGPoint(x: round(wf.midX), y: round(wf.midY))
-                }
-                places = false
-            }
+            drafts[0].spot = -1
+            places = false
             invalidate()
         case "cat":
             doCat(idx)
-        case "move":
-            doFigure(idx)
         case "cursor":
             guard idx >= 0 else { return }
             if idx == CursorToys.custom && current.customCursorPath.isEmpty {

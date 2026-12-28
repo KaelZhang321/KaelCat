@@ -114,33 +114,6 @@ final class DesktopOverlayWindow {
         }
     }
 
-    /// Exact macOS equivalent of `Pocket.Overlay.PlaceScene(Scene, byte opacity)`.
-    /// Renders all figures in `scene` at Retina `backingScale` and presents in screen coordinates.
-    func placeScene(_ scene: Pocket.Scene, opacity: UInt8, backingScale: CGFloat) {
-        let box = Pocket.Scene.sceneBounds(for: scene)
-        let scale = max(1.0, backingScale)
-        let pw = max(1, Int(ceil(box.width * scale)))
-        let ph = max(1, Int(ceil(box.height * scale)))
-        let buf = allocate(pixelWidth: pw, pixelHeight: ph)
-        buf.clear()
-        let g = buf.context
-        g.saveGState()
-        g.scaleBy(x: scale, y: scale)
-        for i in 0..<scene.count {
-            let f = scene.actor(i).read()
-            Pocket.Art.draw(
-                context: g,
-                model: scene.model(i),
-                frame: f,
-                x: f.foot.x - Double(box.minX),
-                y: f.foot.y - Double(box.minY),
-                unit: scene.unit
-            )
-        }
-        g.restoreGState()
-        present(buffer: buf, topLeftOrigin: box.origin, logicalSize: box.size, opacity: opacity)
-    }
-
     func dispose() {
         hide()
         buffer = nil

@@ -4,7 +4,7 @@ import CoreGraphics
 
 extension StudioWindow {
     static func c(_ rgb: Int) -> ARGBColor {
-        Pocket.PenKit.c(rgb)
+        ARGBColor(a: 255, r: (rgb >> 16) & 255, g: (rgb >> 8) & 255, b: rgb & 255)
     }
 
     static func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
@@ -12,7 +12,7 @@ extension StudioWindow {
     }
 
     static func setQuality(_ g: CGContext) {
-        Pocket.PenKit.quality(g)
+        g.setAllowsAntialiasing(true); g.setShouldAntialias(true); g.interpolationQuality = .high
         g.setAllowsFontSmoothing(true)
         g.setShouldSmoothFonts(true)
         g.setAllowsFontSubpixelPositioning(true)
@@ -268,18 +268,15 @@ extension StudioWindow {
         if previewCat == nil {
             previewCat = Cat(density: 3)
         }
-        if family == 0 {
-            let u = kittenZoom
-            // Keep true ground motion on the stage. Compress the very last
-            // few pixels of travel at the edges, never translate a seated pose.
-            let x = stage.width * 0.5 + CGFloat(64.0 * tanh((previewKitten.x - Double(stage.width) * 0.5) / 64.0))
-            let y = stage.height * 0.791 + CGFloat(8.0 * tanh((previewKitten.y - Double(stage.height) * 0.791) / 8.0))
-            g.translateBy(x: x, y: y)
-            g.scaleBy(x: u, y: u)
-            previewCat?.draw(g, selection.id, previewKitten.pose, now)
-        } else {
-            cast.draw(g, previewCat)
-        }
+                let u = kittenZoom
+        // Keep true ground motion on the stage. Compress the very last
+        // few pixels of travel at the edges, never translate a seated pose.
+        let x = stage.width * 0.5 + CGFloat(64.0 * tanh((previewKitten.x - Double(stage.width) * 0.5) / 64.0))
+        let y = stage.height * 0.791 + CGFloat(8.0 * tanh((previewKitten.y - Double(stage.height) * 0.791) / 8.0))
+        g.translateBy(x: x, y: y)
+        g.scaleBy(x: u, y: u)
+        previewCat?.draw(g, selection.id, previewKitten.pose, now)
+    
     }
 
     func paintStage(_ g: CGContext, full: Bool) {
@@ -288,7 +285,7 @@ extension StudioWindow {
         g.addPath(CGContext.roundedRectPath(shape, radius: 20))
         g.clip()
 
-        let cool = family == Partner.balls
+        let cool = false
         let c0 = Self.c(dark ? 0x373238 : (cool ? 0xf2f8ff : 0xfff6e9))
         let c1 = Self.c(dark ? 0x3e3028 : (cool ? 0xe4ecff : 0xffeace))
         if let grad = CGGradient(
@@ -377,22 +374,7 @@ extension StudioWindow {
         }
 
         write(g, words.name(selection), Self.r(39, 370, 332, 36), 21, ink, bold: true)
-        if family == 1 && selection.id == 0 {
-            let text = [words.normal, words.moves[6], words.moves[7]]
-            for i in 0..<3 {
-                let idx = i == 0 ? 10 : (5 + i)
-                let expr = Self.r(CGFloat(77 + 86 * i), 413, 84, 30)
-                let on = activeExpression == idx
-                if isHover("move", idx) || on {
-                    Self.fillRound(g, expr, 15, soft, .clear, 0)
-                }
-                write(g, text[i], expr, 12, on ? ink : muted, bold: on)
-                addZone(expr, "move", idx)
-            }
-        } else {
-            let label = family == 0 ? words.catHint : (family == 3 ? words.pairTip : (selection.isGroup ? words.groupTip : words.help))
-            write(g, label, Self.r(36, 409, 338, 31), 12.5, muted)
-        }
+        write(g, words.catHint, Self.r(36, 409, 338, 31), 12.5, muted)
 
         g.restoreGState()
     }
@@ -400,8 +382,8 @@ extension StudioWindow {
     func leftColumn(_ g: CGContext) {
         paintStage(g, full: true)
         for i in 0..<3 {
-            let id = family == 0 ? (i == 2 ? 12 : i) : (i == 2 ? (selection.isGroup ? 4 : 3) : i)
-            let tag = family == 0 ? "cat" : "move"
+            let id = i == 2 ? 12 : i
+            let tag = "cat"
             let box = Self.r(CGFloat(24 + i * 122), 473, 118, 59)
             let hover = isHover(tag, id)
             if hover {
@@ -417,8 +399,8 @@ extension StudioWindow {
                 g.strokePath()
                 g.restoreGState()
             }
-            write(g, family == 0 ? "\(words.quick)\(i + 1)" : words.keys[i], Self.r(box.minX, 476, box.width, 20), 11.5, muted)
-            write(g, family == 0 ? loc.quickChips[i] : words.moves[id], Self.r(box.minX, 496, box.width, 30), 14, hover ? accentInk : ink, bold: true)
+            write(g, "\(words.quick)\(i + 1)", Self.r(box.minX, 476, box.width, 20), 11.5, muted)
+            write(g, loc.quickChips[i], Self.r(box.minX, 496, box.width, 30), 14, hover ? accentInk : ink, bold: true)
             addZone(box, tag, id)
         }
 

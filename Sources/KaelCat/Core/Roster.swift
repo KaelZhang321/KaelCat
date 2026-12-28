@@ -1,121 +1,34 @@
-import CoreGraphics
 import Foundation
 
-// Artwork addresses stay stable. Expression plates 2 and 3 are never selectable roles.
 struct Partner: Equatable, Hashable {
     static let cat = 0
-    static let bubu = 1
-    static let balls = 2
-    static let pair = 3
 
-    // Stable artwork / shelf constants matching Pocket.Shelf & Pocket.Wardrobe
-    static let classic = 0
-    static let starEyes = 2
-    static let toothSmile = 3
-    static let sproutCount = 23
-    static let firstBall = 25
-    static let allFive = 40
-    static let figureCount = 41
-    static let catCount = AnimalBook.companionCount
-
-    var kind: Int = 0
+    var kind: Int = Partner.cat
     var id: Int = 0
     var size: Int = 1
-    var spot: Int = -1 // -1 follows, 0..3 corners, 4 custom point
+    var spot: Int = -1
     var pin: CGPoint = .zero
 
-    static func isExpression(_ id: Int) -> Bool {
-        id == starEyes || id == toothSmile
-    }
-
-    static func character(_ id: Int) -> Int {
-        isExpression(id) ? classic : id
-    }
-
-    static func shelfIdAt(balls: Bool, position: Int) -> Int {
-        let limit = balls ? 16 : sproutCount
-        let pos = max(0, min(limit - 1, position))
-        return balls ? firstBall + pos : (pos < 2 ? pos : pos + 2)
-    }
-
-    static func shelfIndexOf(_ id: Int) -> Int {
-        let c = character(id)
-        return c >= firstBall ? c - firstBall : (c < 2 ? c : c - 2)
-    }
-
-    var isFigure: Bool { kind == Partner.bubu || kind == Partner.balls }
-    var isGroup: Bool { kind == Partner.balls && id == Partner.allFive }
-    var isFixed: Bool { isFigure && spot >= 0 }
-    var isDuo: Bool { kind == Partner.pair }
-    var artId: Int { isFigure ? id : Partner.classic }
-    var coat: Int { kind == Partner.cat ? id : 6 }
+    var coat: Int { id }
     var catScale: Double {
         let s: Double = size == 0 ? 0.70 : (size == 1 ? 1.16 : 1.54)
-        return kind == Partner.cat ? s * AnimalBook.scale(id) : s
+        return s * AnimalBook.scale(id)
     }
-    var dollScale: Double { size == 0 ? 0.78 : (size == 1 ? 1.1 : 1.52) }
 
     static func make(_ kind: Int, _ id: Int) -> Partner {
         Partner(kind: kind, id: id, size: 1, spot: -1, pin: .zero)
     }
 
-    /// Selectable single-partner gallery choices:
-    /// companions (0..<catCount) + 23 Bubu costumes (0..24 skipping plates 2 & 3) + 16 Balls.
     static var gallery: [Partner] {
-        var all: [Partner] = []
-        all.reserveCapacity(catCount + 23 + 16)
-        for id in AnimalBook.galleryIds {
-            all.append(Partner.make(cat, id))
-        }
-        for i in 0..<sproutCount {
-            all.append(Partner.make(bubu, shelfIdAt(balls: false, position: i)))
-        }
-        for i in 0..<16 {
-            all.append(Partner.make(balls, shelfIdAt(balls: true, position: i)))
-        }
-        return all
+        AnimalBook.galleryIds.map { Partner.make(Partner.cat, $0) }
     }
 
     var isValid: Bool {
-        if kind < Partner.cat || kind > Partner.pair || size < 0 || size > 2 || spot < -1 || spot > 4 || (!isFigure && spot != -1) {
-            return false
-        }
-        if !pin.x.isFinite || !pin.y.isFinite {
-            return false
-        }
-        if abs(Int64(pin.x.rounded())) > 1_000_000 || abs(Int64(pin.y.rounded())) > 1_000_000 {
-            return false
-        }
-        switch kind {
-        case Partner.cat:
-            return id >= 0 && (id < AnimalBook.first || id < AnimalBook.idCount && AnimalBook.isEnabled(id))
-        case Partner.bubu:
-            return id >= 0 && id < Partner.firstBall && !Partner.isExpression(id)
-        case Partner.balls:
-            return id >= Partner.firstBall && id <= Partner.allFive
-        default:
-            return id == 0
-        }
-    }
-
-    static func == (a: Partner, b: Partner) -> Bool {
-        if a.kind != b.kind || a.id != b.id || a.size != b.size || a.spot != b.spot {
-            return false
-        }
-        if a.spot < 0 { return true }
-        return Int(a.pin.x.rounded()) == Int(b.pin.x.rounded()) &&
-            Int(a.pin.y.rounded()) == Int(b.pin.y.rounded())
-    }
-
-    func hash(into hasher: inout Hasher) {
-        hasher.combine(kind)
-        hasher.combine(id)
-        hasher.combine(size)
-        hasher.combine(spot)
-        if spot >= 0 {
-            hasher.combine(Int(pin.x.rounded()))
-            hasher.combine(Int(pin.y.rounded()))
-        }
+        guard kind == Partner.cat, size >= 0, size <= 2, spot == -1,
+              pin.x.isFinite, pin.y.isFinite,
+              abs(Int64(pin.x.rounded())) <= 1_000_000,
+              abs(Int64(pin.y.rounded())) <= 1_000_000 else { return false }
+        return AnimalBook.isEnabled(id)
     }
 
     func serialize() -> String {
@@ -124,64 +37,54 @@ struct Partner: Equatable, Hashable {
 
     static func tryRead(_ line: String) -> Partner? {
         guard let v = Roster.decode(line, count: 6) else { return nil }
-        var role = Partner(kind: v[0], id: v[1], size: v[2], spot: v[3], pin: CGPoint(x: v[4], y: v[5]))
-        if role.kind == Partner.bubu {
-            role.id = Partner.character(role.id)
-        }
+        let role = Partner(kind: v[0], id: v[1], size: v[2], spot: v[3], pin: CGPoint(x: v[4], y: v[5]))
         return role.isValid ? role : nil
     }
 }
 
+/// Stores the active animal companion and volume/mute settings.
+/// Storage format stays compatible with legacy `partners.txt`; legacy non-animal
+/// slots are ignored on read and written back as inert placeholder cat slots.
 final class Roster {
-    var slots: [Partner] = [
-        Partner.make(Partner.cat, 0),
-        Partner.make(Partner.bubu, 0),
-        Partner.make(Partner.balls, Partner.allFive),
-        Partner.make(Partner.pair, 0)
-    ]
+    var slots: [Partner] = Array(repeating: Partner.make(Partner.cat, 0), count: 4)
     var levels: [Int] = [2, 0, 0, 0]
     var active: Int = 0
     var previous = Partner()
     var hasPrevious: Bool = false
     var muted: Bool = false
 
-    var current: Partner { slots[active] }
+    var current: Partner { slots[0] }
 
     func select(_ next: Partner) {
-        // Only animal companions are selectable; ignore bubu/balls/duo requests.
         guard next.kind == Partner.cat, next.isValid else { return }
-        if current == next { return }
-        previous = current
+        var clean = next
+        clean.spot = -1
+        clean.pin = .zero
+        if slots[0] == clean { active = 0; return }
+        previous = slots[0]
         hasPrevious = true
-        active = next.kind
-        slots[active] = next
+        active = 0
+        slots[0] = clean
     }
 
-    /// Migrates legacy PawCursor / PawPocketLive settings into the 4-slot Roster.
-    func importLegacy(
-        coat: Int,
-        size: Int,
-        volume: Int,
-        figure: Int? = nil,
-        liveSize: Int = 1,
-        follow: Bool = true,
-        corner: Int = 3,
-        location: CGPoint = .zero,
-        mute: Bool = true
-    ) {
-        slots[0] = Partner.make(Partner.cat, coat)
-        slots[0].size = size
-        levels[0] = volume
-        guard let fig = figure else { return }
-        let family = fig < Partner.firstBall ? Partner.bubu : Partner.balls
-        for k in 1..<4 {
-            levels[k] = mute ? 0 : 2
-            if k == 3 { continue }
-            slots[k].size = liveSize
-            slots[k].spot = follow ? -1 : corner
-            slots[k].pin = location
-        }
-        slots[family].id = Partner.character(fig)
+    func undo() {
+        guard hasPrevious, previous.kind == Partner.cat, previous.isValid else { return }
+        let old = slots[0]
+        slots[0] = previous
+        previous = old
+        active = 0
+    }
+
+    /// Migrates legacy PawCursor / PawPocketLive settings to a single animal companion.
+    func importLegacy(coat: Int, size: Int, volume: Int) {
+        var p = Partner.make(Partner.cat, AnimalBook.isEnabled(coat) ? coat : 0)
+        p.size = max(0, min(2, size))
+        slots = Array(repeating: Partner.make(Partner.cat, 0), count: 4)
+        slots[0] = p
+        levels[0] = max(0, min(5, volume))
+        active = 0
+        previous = Partner()
+        hasPrevious = false
     }
 
     static func decode(_ s: String, count n: Int) -> [Int]? {
@@ -199,12 +102,9 @@ final class Roster {
 
     func serialize() -> String {
         var lines: [String] = []
-        lines.reserveCapacity(6)
-        lines.append("\(2),\(active),\(muted ? 1 : 0),\(levels[0]),\(levels[1]),\(levels[2]),\(levels[3])")
-        for role in slots {
-            lines.append(role.serialize())
-        }
-        if hasPrevious {
+        lines.append("2,0,\(muted ? 1 : 0),\(levels[0]),\(levels[1]),\(levels[2]),\(levels[3])")
+        for role in slots { lines.append(role.serialize()) }
+        if hasPrevious && previous.isValid {
             lines.append(previous.serialize())
         }
         return lines.joined(separator: "\n") + "\n"
@@ -218,51 +118,39 @@ final class Roster {
         let lines = normalized.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         guard lines.count >= 5, lines.count <= 6,
               let header = Roster.decode(lines[0], count: 7),
-              header[0] == 2,
-              header[1] >= 0, header[1] <= 3,
-              header[2] >= 0, header[2] <= 1 else {
-            return false
+              header[0] == 2, header[2] >= 0, header[2] <= 1 else { return false }
+        guard var primary = Partner.tryRead(lines[1]), primary.kind == Partner.cat else { return false }
+        var newLevels: [Int] = []
+        for v in header[3...6] {
+            guard v >= 0 && v <= 5 else { return false }
+            newLevels.append(v)
         }
-        var roles: [Partner] = []
-        roles.reserveCapacity(4)
-        for i in 0..<4 {
-            guard let role = Partner.tryRead(lines[i + 1]),
-                  role.kind == i,
-                  header[i + 3] >= 0, header[i + 3] <= 4 else {
-                return false
-            }
-            roles.append(role)
+        var extraCats: [Partner] = []
+        for i in 2...4 {
+            guard let lv = Roster.decode(lines[i], count: 6) else { return false }
+            let r = Partner(kind: lv[0], id: lv[1], size: lv[2], spot: lv[3], pin: .zero)
+            let catId = (r.kind == Partner.cat && AnimalBook.isEnabled(lv[1])) ? lv[1] : 0
+            extraCats.append(Partner.make(Partner.cat, catId))
         }
         var prev = Partner()
-        if lines.count == 6 {
-            guard let parsedPrev = Partner.tryRead(lines[5]) else { return false }
-            prev = parsedPrev
+        var hasPrev = false
+        if lines.count == 6, let p = Partner.tryRead(lines[5]), p.kind == Partner.cat {
+            prev = p; hasPrev = true
         }
-        slots = roles
-        for i in 0..<4 {
-            levels[i] = header[i + 3]
-        }
-        // Migrate legacy saved Bubu/Balls/Duo selections back to the animal partner slot.
-        if slots[0].kind != Partner.cat || !slots[0].isValid {
-            slots[0] = Partner.make(Partner.cat, 0)
-        }
+        primary.spot = -1
+        primary.pin = .zero
+        slots = [primary] + extraCats
+        levels = newLevels
+        muted = header[2] == 1
         active = 0
-        muted = header[2] != 0
         previous = prev
-        hasPrevious = (lines.count == 6) && (current != prev)
+        hasPrevious = hasPrev
         return true
     }
 
     static func atomicWrite(file: URL, text: String) throws {
-        let dir = file.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        guard let data = text.data(using: .utf8) else {
-            throw NSError(domain: "KaelCat.Roster", code: 1, userInfo: [NSLocalizedDescriptionKey: "UTF-8 encoding failed"])
-        }
-        try data.write(to: file, options: .atomic)
-    }
-
-    static func atomicWrite(path: String, text: String) throws {
-        try atomicWrite(file: URL(fileURLWithPath: path), text: text)
+        let url = file
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try text.write(to: url, atomically: true, encoding: .utf8)
     }
 }

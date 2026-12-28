@@ -7,7 +7,7 @@ enum ResourceLoader {
     static let resourceRoot: URL = {
         // 1. Inside macOS .app bundle (Contents/Resources)
         if let bundleRes = Bundle.main.resourceURL {
-            let candidate = bundleRes.appendingPathComponent("assets/Parts.bin")
+            let candidate = bundleRes.appendingPathComponent("assets/cat1.png")
             if FileManager.default.fileExists(atPath: candidate.path) {
                 return bundleRes
             }
@@ -17,14 +17,14 @@ enum ResourceLoader {
         var dir = exeURL.deletingLastPathComponent()
         for _ in 0..<6 {
             let resDir = dir.appendingPathComponent("Resources")
-            if FileManager.default.fileExists(atPath: resDir.appendingPathComponent("assets/Parts.bin").path) {
+            if FileManager.default.fileExists(atPath: resDir.appendingPathComponent("assets/cat1.png").path) {
                 return resDir
             }
             dir = dir.deletingLastPathComponent()
         }
         // 3. Current working directory
         let cwdRes = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Resources")
-        if FileManager.default.fileExists(atPath: cwdRes.appendingPathComponent("assets/Parts.bin").path) {
+        if FileManager.default.fileExists(atPath: cwdRes.appendingPathComponent("assets/cat1.png").path) {
             return cwdRes
         }
         return Bundle.main.resourceURL ?? cwdRes
@@ -46,7 +46,7 @@ enum ResourceLoader {
         return try? Data(contentsOf: soundURL(filename))
     }
 
-    /// Raw RFC-1951 DEFLATE decompression (matches .NET `DeflateStream` used by `Parts.bin`).
+    /// Raw RFC-1951 DEFLATE decompression helper.
     static func inflateRawDeflate(_ compressed: Data) -> Data? {
         if compressed.isEmpty { return Data() }
         var stream = z_stream()

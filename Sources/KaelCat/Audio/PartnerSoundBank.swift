@@ -26,7 +26,6 @@ enum PartnerSoundBank {
             case "campbell": return SurfaceProfile(seed: 43, pitch: 1080, decay: 0.029, air: 0.57, interval: 0.071)
             case "robo": return SurfaceProfile(seed: 47, pitch: 1291, decay: 0.026, air: 0.77, interval: 0.048)
             case "chinese": return SurfaceProfile(seed: 53, pitch: 956, decay: 0.037, air: 0.67, interval: 0.060)
-            case "milk": return SurfaceProfile(seed: 59, pitch: 172, decay: 0.139, air: 0.22, interval: 0.216)
             case "frog": return SurfaceProfile(seed: 61, pitch: 649, decay: 0.076, air: 0.26, interval: 0.075)
             case "dart": return SurfaceProfile(seed: 67, pitch: 821, decay: 0.054, air: 0.28, interval: 0.060)
             case "pond": return SurfaceProfile(seed: 71, pitch: 416, decay: 0.095, air: 0.37, interval: 0.102)
@@ -44,7 +43,6 @@ enum PartnerSoundBank {
             case "parrot": return SurfaceProfile(seed: 151, pitch: 736, decay: 0.042, air: 0.46, interval: 0.122)
             case "sparrow": return SurfaceProfile(seed: 157, pitch: 1360, decay: 0.038, air: 0.39, interval: 0.064)
             case "crow": return SurfaceProfile(seed: 163, pitch: 585, decay: 0.053, air: 0.43, interval: 0.142)
-            case "bubu": return SurfaceProfile(seed: 113, pitch: 334, decay: 0.103, air: 0.22, interval: 0.173)
             default: return SurfaceProfile(seed: 109, pitch: 370, decay: 0.059, air: 0.46, interval: 0.113)
             }
         }
@@ -195,7 +193,6 @@ enum PartnerSoundBank {
         case "sparrow": return (1.30, 0.72)
         case "parrot": return (1.18, 0.82)
         case "snake", "corn", "king": return (1.08, 0.74)
-        case "milk": return (1.16, 0.86)
         case "frog": return (1.22, 0.84)
         case "crow": return (0.82, 0.88)
         case "weasel": return (1.12, 0.72)
@@ -205,7 +202,41 @@ enum PartnerSoundBank {
         }
     }
 
-    /// Builds the 14 `@cue` layered clips for a species voice sample, scaled to volume (0..100).
+
+    /// Procedurally synthesizes a short species call (WAV PCM16 24kHz) with formant harmonics.
+    /// Pure math synthesis — replaces third-party generated audio samples so animal voices stay copyright-clean.
+    static func synthesizeVoiceSample(source: String) -> Data {
+        let profile = SurfaceProfile.of(source)
+        var h = 2166136261
+        for u in source.utf8 { h = (h ^ Int(u)) &* 16777619 }
+        h = abs(h) % 997
+        let baseF = max(140.0, min(2200.0, profile.pitch))
+        let dur = max(0.16, min(0.46, profile.decay * 2.4))
+        let count = Int(Double(hz) * dur)
+        var pcm: [Int16] = []
+        pcm.reserveCapacity(count)
+        var rng = Lcg(seed: Int(profile.seed) * 31 + h)
+        var phase = 0.0
+        var filter = 0.0
+        for i in 0..<count {
+            let t = Double(i) / Double(hz)
+            let u = Double(i) / Double(max(1, count - 1))
+            let attack = min(1.0, t / 0.014)
+            let release = min(1.0, (1.0 - u) * 4.5)
+            let env = attack * release * exp(-profile.decay * 4.0 * t * 1.4)
+            let glide = 1.0 + 0.18 * sin(Double.pi * u) - 0.10 * u
+            let f0 = baseF * glide
+            phase += 2.0 * Double.pi * f0 / Double(hz)
+            let b1 = sin(phase) * 0.50 + sin(2.0 * phase) * 0.26 + sin(3.0 * phase) * 0.14 + sin(4.0 * phase) * 0.06
+            let breath = (rng.nextUnit() * 2.0 - 1.0)
+            filter += (breath - filter) * profile.air
+            let v = env * (b1 + filter * 0.45)
+            pcm.append(Int16(max(-1.0, min(1.0, v)) * 24000.0))
+        }
+        return wavFromPCM(pcm)
+    }
+
+    /// Builds the `@cue` layered clips for a species voice sample, scaled to volume (0..100).
     static func buildBank(source: String, sampleData: Data, popData: Data, volume: Int) -> [String: Data] {
         let profile = SurfaceProfile.of(source)
         let texture = makeSurface(profile, form: 0)
@@ -243,3 +274,4 @@ enum PartnerSoundBank {
         return bank
     }
 }
+

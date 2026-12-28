@@ -30,7 +30,7 @@ extension StudioWindow {
             lookEditor(g, selection.id)
         } else {
             groupBar(g)
-            grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 268, height: 94, gap: 7)
+            grid(g, columns: 5, top: 268, height: 94, gap: 7)
         }
 
         divider(g, Self.rx, 579, Self.rx + Self.rw)
@@ -57,26 +57,17 @@ extension StudioWindow {
         }
     }
 
-    func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
+    func grid(_ g: CGContext, columns: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
         let gallery = filteredIds()
         let pages = max(1, (gallery.count + 14) / 15)
-        let safePage = family == 0 ? max(0, min(page, pages - 1)) : max(0, min(page, 1))
-        let start = family == 0 ? safePage * 15 : (family == 1 ? safePage * 12 : 0)
-        let posLimit = family == 2 ? 16 : Pocket.Shelf.sproutCount
-        let totalCount = family == 0 ? gallery.count : (family == 1 ? (safePage == 1 ? 11 : 12) : total)
-        let shown = family == 0 ? max(0, min(15, totalCount - start)) : max(0, min(totalCount, posLimit - start))
+        let safePage = max(0, min(page, pages - 1))
+        let start = safePage * 15
+        let shown = max(0, min(15, gallery.count - start))
         for i in 0..<shown {
-            // Give the last row the full width for long, localized names.
-            let across = family == 0 ? min(columns, shown - i + i % columns) : columns
+            let across = min(columns, shown - i + i % columns)
             let width = (Self.rw - CGFloat(across - 1) * gap) / CGFloat(across)
+            let cellId = gallery[start + i]
             var card = selection
-            let cellId: Int
-            if family == 0 {
-                guard start + i < gallery.count else { continue }
-                cellId = gallery[start + i]
-            } else {
-                cellId = Pocket.Shelf.idAt(balls: family == 2, position: max(0, first) + i)
-            }
             card.id = cellId
             let selected = selection.id == card.id
             let hover = isHover("role", card.id)
@@ -88,17 +79,12 @@ extension StudioWindow {
             )
             Self.fillRound(g, tile, 13, (selected || hover) ? peach : soft, (selected || hover) ? accent : line, selected ? 1.75 : 1.0)
             let cx = tile.minX + width * 0.5
-            if family == 0 {
-                portrait(g, card.id, Self.r(cx - 40, tile.minY + 1, 80, 80))
-            } else {
-                let sz: Double = family == 1 ? 78 : 68
-                Pocket.Shelf.paint(g, id: card.id, x: Double(cx), y: Double(tile.minY) + sz * 0.5 + 3, scale: sz)
-            }
+            portrait(g, card.id, Self.r(cx - 40, tile.minY + 1, 80, 80))
             write(
                 g,
                 words.name(card),
                 Self.r(tile.minX + 4, tile.maxY - 30, width - 8, 23),
-                columns == 4 ? 12.5 : 12,
+                12,
                 selected ? accentInk : ink,
                 bold: selected
             )
@@ -107,43 +93,6 @@ extension StudioWindow {
             }
             addZone(tile, "role", card.id)
         }
-    }
-
-    func pairPage(_ g: CGContext) {
-        let box = Self.r(Self.rx, 190, Self.rw, 120)
-        Self.fillRound(g, box, 17, peach, accent, 1.35)
-        portrait(g, 6, Self.r(Self.rx + 20, 206, 86, 86))
-        Pocket.Shelf.paint(g, id: 0, x: Double(Self.rx + 141), y: 253, scale: 90)
-        write(g, words.pairTitle, Self.r(Self.rx + 206, 206, 320, 36), 18, ink, bold: true, left: true)
-        write(g, words.pairInfo, Self.r(Self.rx + 206, 244, 318, 25), 13.5, accentInk, bold: true, left: true)
-        write(g, words.pairClose, Self.r(Self.rx + 206, 269, 320, 24), 12, muted, bold: false, left: true)
-        check(g, box.maxX - 19, box.minY + 20)
-        write(g, words.mouse, Self.r(Self.rx, 325, 340, 29), 14, ink, bold: true, left: true)
-        for i in 0..<4 {
-            let note = i < words.duetNotes.count ? words.duetNotes[i] : ""
-            gestureCard(g, i, note, i == 2 ? 3 : (i == 3 ? 2 : i), 364, 62)
-        }
-        btn(g, Self.r(Self.rx, 514, 269, 46), words.moves[8], "move", 8, on: true, size: 14)
-        btn(g, Self.r(Self.rx + 279, 514, 270, 46), words.moves[9], "move", 9, on: false, size: 14)
-    }
-
-    func positionMenu(_ g: CGContext) {
-        let shadow = Self.r(Self.rx + 183, 373, 367, 210)
-        Self.fillRound(g, shadow, 17, ARGBColor(a: 30, r: 0, g: 0, b: 0), .clear, 0)
-        let menuPanel = Self.r(Self.rx + 182, 369, 367, 210)
-        Self.fillRound(g, menuPanel, 17, paper, line, 1)
-        addZone(menuPanel, "none", 0)
-        write(g, words.place, Self.r(menuPanel.minX + 18, 379, 300, 25), 13, ink, bold: true, left: true)
-        let labels = words.scenes
-        for n in 0..<min(5, labels.count) {
-            let m = n == 0 ? 0 : (n - 1)
-            let tile: CGRect = n == 0
-                ? Self.r(menuPanel.minX + 16, 410, 335, 31)
-                : Self.r(menuPanel.minX + 16 + CGFloat((m % 2) * 171), CGFloat(447 + (m / 2) * 37), 164, 31)
-            btn(g, tile, labels[n], "spot", n - 1, on: selection.spot == n - 1, size: 12)
-        }
-        write(g, words.positionTip, Self.r(menuPanel.minX + 14, 520, 339, 24), 11.5, muted)
-        write(g, (labels.count > 5 ? labels[5] : "") + "    F2", Self.r(menuPanel.minX + 14, 543, 339, 24), 12.5, accentInk, bold: true)
     }
 
     func flag(_ g: CGContext, _ y: CGFloat, _ label: String, _ tag: String, _ on: Bool) {
@@ -231,52 +180,26 @@ extension StudioWindow {
     func actions(_ g: CGContext) {
         write(g, words.mouse + "    ·    " + words.name(selection), Self.r(Self.rx, 140, Self.rw, 36), 15, ink, bold: true, left: true)
         for i in 0..<4 {
-            let key = family == 0 ? (4 + i) : (i == 2 ? (selection.isGroup ? 4 : 3) : (i == 3 ? 2 : i))
-            let title = family == 0 ? petAction(key) : (family == 3 ? (i < words.duetNotes.count ? words.duetNotes[i] : "") : (key >= 0 && key < words.moves.count ? words.moves[key] : ""))
-            gestureCard(g, i, title, key, 184, 60)
+            let key = 4 + i
+            gestureCard(g, i, petAction(key), key, 184, 60)
         }
         write(g, words.gestures, Self.r(Self.rx, 327, Self.rw, 32), 14, ink, bold: true, left: true)
-        if family == 0 {
-            let moves = [0, 1, 2, 3, 8, 9, 10, 11, 12]
-            for i in 0..<moves.count {
-                let key = moves[i]
-                btn(
-                    g,
-                    Self.r(Self.rx + CGFloat((i % 3) * 186), CGFloat(358 + (i / 3) * 58), 176, 50),
-                    key == 12 ? loc.quickChips[2] : petAction(key),
-                    "cat",
-                    key,
-                    on: false,
-                    size: 13
-                )
-            }
-            flagW(g, Self.rx, 534, 270, t("鼠标转圈/嘴硬互动", "Spin & tsundere"), "tsundere", current.tsundereEnabled)
-            btn(g, Self.r(Self.rx + 281, 534, 130, 38), t("试演晕倒", "Faint demo"), "previewDizzy", 0, on: false, size: 12)
-            btn(g, Self.r(Self.rx + 419, 534, 130, 38), t("试演傲娇", "Humph demo"), "previewHumph", 0, on: false, size: 12)
-        } else {
-            let list: [Int] = family == 3 ? [8, 9, 6, 7, 5, 10] : (selection.id == 0 ? [6, 7, 5, 10] : [5, 10])
-            for i in 0..<list.count {
-                let key = list[i]
-                let box = Self.r(Self.rx + CGFloat((i % 2) * 280), CGFloat(366 + (i / 2) * 63), 269, 54)
-                if key == 6 || key == 7 {
-                    let hover = isHover("move", key)
-                    Self.fillRound(g, box, 12, hover ? peach : soft, hover ? accent : line, 1)
-                    Pocket.Shelf.paintExpression(g, plate: key - 4, x: Double(box.minX + 50), y: Double(box.minY + 27))
-                    write(g, words.moves[key], Self.r(box.minX + 76, box.minY, 170, 54), 13, ink, bold: true)
-                    addZone(box, "move", key)
-                } else {
-                    btn(g, box, key == 10 ? words.normal : words.moves[key], "move", key, on: false, size: 13)
-                }
-            }
-            if list.count <= 2 {
-                if selection.isGroup {
-                    Pocket.Shelf.paint(g, id: 40, x: Double(Self.rx + 274), y: 490, scale: 90)
-                } else {
-                    Pocket.Shelf.paint(g, id: selection.id, x: Double(Self.rx + 274), y: 489, scale: 109)
-                }
-                write(g, selection.isGroup ? words.groupTip : words.help, Self.r(Self.rx, 542, Self.rw, 26), 12.5, muted)
-            }
+        let moves = [0, 1, 2, 3, 8, 9, 10, 11, 12]
+        for i in 0..<moves.count {
+            let key = moves[i]
+            btn(
+                g,
+                Self.r(Self.rx + CGFloat((i % 3) * 186), CGFloat(358 + (i / 3) * 58), 176, 50),
+                key == 12 ? loc.quickChips[2] : petAction(key),
+                "cat",
+                key,
+                on: false,
+                size: 13
+            )
         }
+        flagW(g, Self.rx, 534, 270, t("鼠标转圈/嘴硬互动", "Spin & tsundere"), "tsundere", current.tsundereEnabled)
+        btn(g, Self.r(Self.rx + 281, 534, 130, 38), t("试演晕倒", "Faint demo"), "previewDizzy", 0, on: false, size: 12)
+        btn(g, Self.r(Self.rx + 419, 534, 130, 38), t("试演傲娇", "Humph demo"), "previewHumph", 0, on: false, size: 12)
         divider(g, Self.rx, 582, Self.rx + Self.rw)
         write(g, words.stageOnly, Self.r(Self.rx, 593, Self.rw, 31), 12.5, muted, bold: false, left: true)
     }
@@ -339,7 +262,7 @@ extension StudioWindow {
 
         // Group 1: audio card (background card wraps controls without changing hit rects)
         Self.fillRound(g, Self.r(Self.rx - 8, 186, Self.rw + 16, 88), 14, soft, line, 1)
-        write(g, t("伙伴音量", "Companion volume") + "  ·  " + (family >= 0 && family < words.families.count ? words.families[family] : ""),
+        write(g, t("伙伴音量", "Companion volume") + "  ·  " + t("动物", "Animals"),
               Self.r(Self.rx + 8, 194, Self.rw - 16, 22), 12.5, ink, bold: true, left: true)
         bar(g, Self.r(Self.rx, 220, Self.rw, 40), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12.5)
         write(g, words.soundTip, Self.r(Self.rx, 278, Self.rw, 20), 11, muted, left: true)
