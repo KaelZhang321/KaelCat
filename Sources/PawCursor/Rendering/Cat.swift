@@ -120,6 +120,13 @@ final class Cat {
     var earScale: Double = 1
     var isFerret = false
     var isPercher = false, hookbill = false, treeSparrow = false
+    var snakePath = [V](repeating: .zero, count: 70)
+    var wings = [Axes](repeating: Axes(), count: 4)
+    var hinges = [V](repeating: .zero, count: 4)
+    var wingSize = [V](repeating: .zero, count: 4)
+    var pearBelly = V.zero
+    var pearRadius: Double = 0
+    var littleWidth: Double = 0
     var perchWing = 0, perchFlight = 0
     var perchThroat: UInt32 = 0, perchBreast: UInt32 = 0
     var perchBreastOrigin = V.zero

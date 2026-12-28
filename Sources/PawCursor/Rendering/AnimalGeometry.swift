@@ -238,24 +238,23 @@ extension Cat {
         if look.hat != .none { headwear() }
         if look.collar == .none { return }
         guard let a = animal else { return }
-        let shrink = (1.0 - 0.36 * p.tuck) * (1.0 - 0.09 * Ease.limit(p.groom * p.groom))
+        var shrink = (1.0 - 0.36 * p.tuck) * (1.0 - 0.09 * Ease.limit(p.groom * p.groom))
         let bell = look.collar == .bell
-        let axis = (head - chest).unit(body.up)
-        let acrossDir = body.side.reject(axis).unit(body.side)
-        let front = axis.cross(acrossDir).unit(body.nose)
+        var axis = (head - chest).unit(body.up)
+        var acrossDir = body.side.reject(axis).unit(body.side)
+        var front = axis.cross(acrossDir).unit(body.nose)
         var center = V.mix(chest, head, isBird ? 0.20 : 0.295)
         var collar = Axes(acrossDir, axis, front)
         var r: Double = (isBird ? 19.35
             : a.ham != nil ? max(18.7, a.ham!.width + 0.87 + (a.plush ? 1.6 : 0.0))
             : coat == Self.cameo ? 21.0 : 19.1) * shrink
         if isMustelid { r = (a.kind == "ferret" ? 13.9 : 12.85) * shrink }
-        var width = r
         if isWild {
-            wildCollar(&center, &collar, &width, &r)
+            wildCollar(&center, &collar, &r, &shrink, &front, &axis, &acrossDir)
         }
         let bow = look.collar == .bow
-        oval(center, collar, width, (bell || bow ? 3.35 : 5.55) * shrink, width, Self.clothPart)
-        var knot = aboveFloor(center + front * (width + 0.75) - axis * 2.2, 4.0)
+        oval(center, collar, r, (bell || bow ? 3.35 : 5.55) * shrink, r, Self.clothPart)
+        var knot = aboveFloor(center + front * (r + 0.75) - axis * 2.2, 4.0)
         if bow {
             bowTie(knot + front * 0.7, collar, shrink, false)
         } else if look.collar == .bandana {
@@ -270,7 +269,7 @@ extension Cat {
             round(ball, 3.65 * shrink, Self.charmPart)
             round(ball + (axis * 0.82 + front * 2.94 - acrossDir * 1.2) * shrink, 0.89 * shrink, Self.trimPart)
         } else {
-            knot = center + (front * 0.875 + acrossDir * 0.52) * width - axis * 1.2
+            knot = center + (front * 0.875 + acrossDir * 0.52) * r - axis * 1.2
             knot = aboveFloor(knot, 4.47 * shrink)
             round(knot, 4.47 * shrink, Self.trimPart)
             for i in 0...10 {

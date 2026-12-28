@@ -421,9 +421,4 @@ extension Cat {
     func duckTorsoInk(_ q: V) -> UInt32 { return fur }
     func duckLimbInk(_ id: Int, _ q: V) -> UInt32 { return fur }
     func duckBillInk(_ q: V) -> UInt32 { return footPaint }
-
-    func wildSolve() {}
-    func wildBuild() {}
-    func wildCollar(_ center: inout V, _ collar: inout Axes, _ width: inout Double, _ r: inout Double) {}
-    func wildPaint(_ q: V, _ id: Int, _ shade: Double) -> UInt32 { return velvet(fur, shade) }
 }
