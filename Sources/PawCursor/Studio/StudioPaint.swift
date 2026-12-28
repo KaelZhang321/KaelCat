@@ -228,7 +228,7 @@ extension StudioWindow {
                 left: true
             )
         }
-        if book.hasPrevious && (current.artReady || book.previous.kind == 0) {
+        if book.hasPrevious && book.previous.kind == Partner.cat {
             btn(g, Self.r(611, 14, 199, 34), words.switchBack + "  " + words.name(book.previous), "previous", 0, on: false, size: 12)
         }
         btn(g, Self.r(823, 14, 91, 34), current.paused ? words.resume : words.pause, "pause", 0, on: current.paused, size: 12.5)
@@ -316,7 +316,12 @@ extension StudioWindow {
         g.saveGState()
         g.clip(to: stage)
         g.translateBy(x: stage.minX, y: stage.minY)
+        g.saveGState()
         paintActors(g)
+        g.restoreGState()
+        if current.yarnString {
+            YarnStringRenderer.draw(g, physics: stageYarn)
+        }
         g.restoreGState()
 
         if full {

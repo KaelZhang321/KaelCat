@@ -55,6 +55,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var side: Int = 0
     private lazy var studio = StudioWindow()
     private var laserOverlay: LaserOverlay?
+    private var yarnStringOverlay: YarnStringOverlay?
+    private let yarnStringPhysics = YarnStringPhysics()
     private var statusItem: NSStatusItem?
     private var statusMenu = NSMenu()
 
@@ -80,6 +82,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var yarn: Bool = true
     private var hideFromCapture: Bool = true
     private var laserTrail: Bool = true
+    private var yarnStringEnabled: Bool = true
     private var toyReaction: Bool = true
     private var quipsEnabled: Bool = true
     private var typingCompanion: Bool = true
@@ -179,6 +182,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         catOverlay = DesktopOverlayWindow(title: "PawCursor")
         pocketOverlay = DesktopOverlayWindow(title: "PawCursor · Partners")
         laserOverlay = LaserOverlay()
+        yarnStringOverlay = YarnStringOverlay()
         quipBubble = QuipBubble()
 
         connectPartners()
@@ -239,6 +243,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         CursorToys.restore()
         laserOverlay?.hideOverlay()
         laserOverlay?.dispose()
+        yarnStringOverlay?.hideOverlay()
+        yarnStringOverlay?.dispose()
         catOverlay?.dispose()
         pocketOverlay?.dispose()
         quipBubble?.dispose()
@@ -312,7 +318,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openItem.target = self
         statusMenu.addItem(openItem)
 
-        if roster.hasPrevious && (artReady || roster.previous.kind == 0) {
+        if roster.hasPrevious && roster.previous.kind == Partner.cat {
             let prevItem = NSMenuItem(
                 title: "\(words.switchBack)  \(words.name(roster.previous))",
                 action: #selector(menuReturnPrevious),
@@ -630,6 +636,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onYarnStringToggled = { [weak self] in
+            guard let self else { return }
+            self.yarnStringEnabled.toggle()
+            if !self.yarnStringEnabled { self.yarnStringOverlay?.hideOverlay() }
+            self.saveOptions()
+            self.syncStudio()
+        }
         studio.onCaptureHideToggled = { [weak self] in
             guard let self else { return }
             self.hideFromCapture.toggle()
@@ -681,7 +694,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             typingDistance: typingDistance,
             reduceMotion: reduceMotion,
             bodyOutline: bodyOutline,
-            smartSpace: smartSpace
+            smartSpace: smartSpace,
+            yarnString: yarnStringEnabled
         )
     }
 
@@ -690,6 +704,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         catOverlay?.setCapture(hideFromCapture)
         pocketOverlay?.setCapture(hideFromCapture)
         laserOverlay?.setCaptureHide(hideFromCapture)
+        yarnStringOverlay?.setCaptureHide(hideFromCapture)
         privacyReady = true
     }
 
@@ -774,7 +789,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 String(cursorToy),
                 laserTrail ? "1" : "0",
                 toyReaction ? "1" : "0",
-                quipsEnabled ? "1" : "0"
+                quipsEnabled ? "1" : "0",
+                typingCompanion ? "1" : "0",
+                String(typingDistance),
+                reduceMotion ? "1" : "0",
+                bodyOutline ? "1" : "0",
+                smartSpace ? "1" : "0",
+                yarnStringEnabled ? "1" : "0"
             ].joined(separator: ",")
             let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
             try Roster.atomicWrite(file: configFile, text: body)
@@ -814,6 +835,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if vals.count >= 13 { reduceMotion = vals[12] != 0 }
                     if vals.count >= 14 { bodyOutline = vals[13] != 0 }
                     if vals.count >= 15 { smartSpace = vals[14] != 0 }
+                    if vals.count >= 16 { yarnStringEnabled = vals[15] != 0 }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -853,8 +875,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         syncCoat()
         artReady = AppController.hasArtwork()
-        if !testMode && roster.active != 0 && (!artReady || !validateRole(roster.current)) {
+        if roster.active != Partner.cat || roster.current.kind != Partner.cat || !validateRole(roster.current) {
             roster.active = Partner.cat
+            if !roster.slots[0].isValid { roster.slots[0] = Partner.make(Partner.cat, 0) }
         }
     }
 
@@ -896,6 +919,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         catOverlay?.hide()
         pocketOverlay?.hide()
         laserOverlay?.hideOverlay()
+        yarnStringOverlay?.hideOverlay()
         effects.resetScene()
         flushInput()
     }
@@ -927,6 +951,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func selectRole(_ target: Partner) {
+        guard target.kind == Partner.cat else {
+            syncStudio()
+            return
+        }
         if !validateRole(target) {
             syncStudio()
             return
@@ -940,7 +968,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func returnToPrevious() {
-        if roster.hasPrevious { selectRole(roster.previous) }
+        if roster.hasPrevious && roster.previous.kind == Partner.cat { selectRole(roster.previous) }
     }
 
     // MARK: - Surface & Cat Renderer
@@ -1106,7 +1134,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // While the user is typing, the kitten plays a fixed distance above the cursor
         // (leaving the text line clear); the real cursor still drives laser/toys below.
         let pose = renderCat(typingAdjusted(liveInput, dt: liveInput.dt))
-        if paused || !ready { return }
+        if paused || !ready {
+            yarnStringOverlay?.hideOverlay()
+            return
+        }
 
         effects.partnerStep(id: coat, state: pose.state, now: liveInput.time, orange: Cat.usesChirp(coat), hit: pose.hit, voice: pose.voice, motionCue: pose.motionCue)
 
@@ -1123,6 +1154,19 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             enabled: !paused && cursorToy != CursorToys.defaultId,
             hideFromCapture: hideFromCapture
         )
+        let yarnStringActive = !paused && yarnStringEnabled && !studio.isVisible
+        if yarnStringActive {
+            yarnStringOverlay?.step(
+                physics: yarnStringPhysics,
+                anchorPoint: liveInput.pointer,
+                dt: liveInput.dt,
+                time: liveInput.time,
+                enabled: true,
+                hideFromCapture: hideFromCapture
+            )
+        } else {
+            yarnStringOverlay?.hideOverlay()
+        }
 
         if let buf = catBuffer {
             let logicalSide = CGFloat(side) / dpi
@@ -1142,7 +1186,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         let calm = (pose.state == "idle" || pose.state == "sit") && liveInput.press == 0 && liveInput.scroll == 0 && !liveInput.grab
-        let nextMs: Double = laserActive ? 10 : (pose.state == "sleep" ? 48 : (calm ? 22 : 10))
+        let yarnMoving = yarnStringActive && yarnStringPhysics.isSwinging
+        let nextMs: Double = (laserActive || yarnMoving) ? 10 : (pose.state == "sleep" ? 48 : (calm ? 22 : 10))
         scheduleTimer(intervalMs: nextMs)
         count += 1
     }
@@ -1639,6 +1684,30 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         }
                     }
                 }
+            // Also export Studio animals-only page, pointer page (with yarn preview mid-swing) and yarn close-up.
+            do {
+                let st = StudioWindow()
+                var stState = StudioWindow.State()
+                stState.artReady = true
+                st.syncState(stState)
+                st.beginDraft(stState)
+                st.dpi = 1.0
+                if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
+                   let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-animals.png"))
+                }
+                st.dispatch("tab", 1)
+                st.inside = true
+                for i in 0..<40 {
+                    let ang = Double(i) * 0.24
+                    st.stagePointer = CGPoint(x: 180 + 95 * cos(ang), y: 98 + 32 * sin(ang * 1.7))
+                    st.stepPreview(1.0 / 60.0)
+                }
+                if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
+                   let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-pointer-yarn.png"))
+                }
+            }
             }
             print("PASS: 6 procedural CursorToys + 5-locale StudioWindow snapshots (light/dark, 1.0x-2.0x DPI) in \(ms) ms")
             let probeArea = CGRect(x: 0, y: 0, width: 1440, height: 900)

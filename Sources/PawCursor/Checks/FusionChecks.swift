@@ -51,11 +51,18 @@ enum FusionChecks {
                 try check(!Words(lang).name(p).isEmpty, "missing label")
             }
             let old = db.current
-            db.select(p)
-            try check(db.hasPrevious && db.previous == old, "undo")
-            try check(copy.parse(db.serialize()) && copy.current == p && copy.previous == old, "storage")
+            if p.kind == Partner.cat {
+                db.select(p)
+                try check(db.hasPrevious && db.previous == old, "undo")
+                try check(copy.parse(db.serialize()) && copy.current == p && copy.previous == old, "storage")
+            } else {
+                // Bubu / Balls / Duo are removed from companion choices: select must ignore them.
+                db.select(p)
+                try check(db.current == old, "non-animal role rejected")
+            }
         }
-        try check(!copy.parse("2,3,0") && copy.current.isGroup, "corrupt preferences")
+        let beforeCorrupt = copy.current
+        try check(!copy.parse("2,3,0") && copy.current == beforeCorrupt, "corrupt preferences")
         try check(
             Companions.gesture(3, 0, 1) == .love &&
             Companions.gesture(4, 0, 1) == .cheer &&

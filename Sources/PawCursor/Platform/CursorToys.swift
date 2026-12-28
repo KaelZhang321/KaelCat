@@ -910,7 +910,7 @@ enum CursorToys {
 
 // MARK: - Non-Activating Transparent Overlay Panel Base
 
-private final class PassiveOverlayPanel: NSPanel {
+final class PassiveOverlayPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }

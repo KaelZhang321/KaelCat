@@ -42,6 +42,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var reduceMotion: Bool = false
         var bodyOutline: Bool = true
         var smartSpace: Bool = false
+        var yarnString: Bool = true
     }
 
     // Callbacks (closures matching C# events)
@@ -60,6 +61,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onEditQuipsRequested: (() -> Void)?
     var onVolumePicked: ((Int) -> Void)?
     var onYarnToggled: (() -> Void)?
+    var onYarnStringToggled: (() -> Void)?
     var onLooksChanged: (() -> Void)?
     var onTypingCompanionToggled: (() -> Void)?
     var onTypingDistancePicked: ((Int) -> Void)?
@@ -111,7 +113,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         Partner.make(Partner.balls, Partner.allFive),
         Partner.make(Partner.pair, 0)
     ]
-    var family: Int = 0
+    var family: Int = 0 // Always 0: only animal partners are offered (卜卜/五球/双宠 removed).
     var page: Int = 0
     var pressedId: Int = -1
     var places: Bool = false
@@ -153,6 +155,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var stagePointer = CGPoint(x: 184, y: 181)
     var stageReset: Bool = true
     var currentActionLabel: String = ""
+    var stageYarn = YarnStringPhysics()
 
     // Native AppKit window/view & stage timer
     private var _window: StudioPanelWindow?
@@ -306,7 +309,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         current = next
         words = Words(next.lang)
         refreshCustomThumb()
-        if !next.artReady && family != 0 {
+        if family != 0 {
             selectFamily(0)
         }
         if toyChanged && inside {
@@ -440,21 +443,19 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         pressedTag = ""
         hoverIndex = -1
         pressedId = -1
-        selectFamily(next.artReady ? book.active : 0)
+        drafts[0].kind = Partner.cat
+        selectFamily(0)
+        stageYarn.reset(pointer: CGPoint(x: stage.width * 0.5, y: 64))
     }
 
     func selectFamily(_ id: Int) {
-        guard id >= 0 && id <= 3 else { return }
-        if id != 0 && !current.artReady { return }
-        family = id
+        // Partner families 卜卜/五球/双宠 are removed: every family request resolves to animals.
+        family = 0
+        drafts[0].kind = Partner.cat
         editingLook = false
         lookTab = 0
         colorPart = 0
-        if id == 0 {
-            page = filteredIds().firstIndex(of: selection.id).map { $0 / 15 } ?? 0
-        } else {
-            page = id == 1 ? max(0, min(1, Pocket.Shelf.indexOf(selection.id) / 12)) : 0
-        }
+        page = filteredIds().firstIndex(of: selection.id).map { $0 / 15 } ?? 0
         resetStage()
     }
 
@@ -511,6 +512,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             activeExpression = 10
             invalidate()
         }
+        let yarnAnchor = inside ? stagePointer : CGPoint(x: stage.width * 0.5, y: 64)
+        stageYarn.step(dt: dt, pointer: yarnAnchor, time: now)
         if family == 0 {
             let u = Double(kittenZoom)
             let f = FrameInput(
@@ -587,12 +590,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func chooseId(_ id: Int) {
-        guard family >= 0 && family < drafts.count else { return }
-        if family == 3 { return }
-        var candidate = drafts[family]
+        family = 0
+        var candidate = drafts[0]
+        candidate.kind = Partner.cat
         candidate.id = id
         guard candidate.isValid else { return }
-        drafts[family].id = id
+        drafts[0].id = id
         editingLook = false
         colorPart = 0
         if family == 0 {
@@ -605,10 +608,13 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func confirm() {
-        if book.current == selection {
+        var role = selection
+        role.kind = Partner.cat
+        guard role.isValid else { return }
+        if book.current == role {
             hidePanel()
         } else {
-            onChosen?(selection)
+            onChosen?(role)
         }
     }
 
@@ -783,7 +789,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             }
             // Left (123), Right (124), Down (125), Up (126)
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
-                if family == 3 { return true }
+                family = 0
+                drafts[0].kind = Partner.cat
                 if family == 0 {
                     let ids = filteredIds().isEmpty ? AnimalBook.galleryIds : filteredIds()
                     let total = ids.count
@@ -862,24 +869,19 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "family":
             selectFamily(idx)
         case "page":
-            if family == 1 {
-                page = max(0, min(1, idx))
-            } else if family == 0 {
-                let pages = max(1, (filteredIds().count + 14) / 15)
-                page = max(0, min(pages - 1, idx))
-            }
+            family = 0
+            let pages = max(1, (filteredIds().count + 14) / 15)
+            page = max(0, min(pages - 1, idx))
             invalidate()
         case "pagePrev":
-            if family == 0 || family == 1 {
-                page = max(0, page - 1)
-                invalidate()
-            }
+            family = 0
+            page = max(0, page - 1)
+            invalidate()
         case "pageNext":
-            if family == 0 || family == 1 {
-                let pages = family == 1 ? 2 : max(1, (filteredIds().count + 14) / 15)
-                page = min(pages - 1, max(0, page) + 1)
-                invalidate()
-            }
+            family = 0
+            let pages = max(1, (filteredIds().count + 14) / 15)
+            page = min(pages - 1, max(0, page) + 1)
+            invalidate()
         case "groupPick":
             guard family == 0, idx >= 0 && idx <= AnimalBook.companionGroups.count else { return }
             groupFilter = idx == 0 ? -1 : idx - 1
@@ -1002,6 +1004,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             onVolumePicked?(idx)
         case "yarn":
             onYarnToggled?()
+        case "yarnString":
+            onYarnStringToggled?()
         case "captureHide":
             onCaptureHideToggled?()
         case "lang":

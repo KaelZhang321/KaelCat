@@ -3,93 +3,40 @@ import CoreGraphics
 
 extension StudioWindow {
     func gallery(_ g: CGContext) {
-        let names = words.families
-        let suffix = ["   \(AnimalBook.companionCount)", "   23", "   15 + 1", ""]
-        for i in 0..<4 {
-            let tab = Self.r(Self.rx + CGFloat(i * 139), 138, 132, 33)
-            let name = i < names.count ? names[i] : ""
-            let suf = i < suffix.count ? suffix[i] : ""
-            if !current.artReady && i != 0 {
-                write(g, name, tab, 13, muted)
-                continue
-            }
-            let selected = i == family
-            if isHover("family", i) || selected {
-                Self.fillRound(g, tab, 10, selected ? peach : panel, .clear, 0)
-            }
-            write(g, name + suf, tab, 13, selected ? accentInk : muted, bold: selected)
-            addZone(tab, "family", i)
-        }
+        // Only animal companions (cats, red pandas, and all new animal species) are offered.
+        family = 0
+        let banner = Self.r(Self.rx, 138, Self.rw, 33)
+        Self.fillRound(g, banner, 10, soft, line, 1)
+        Self.dot(g, banner.minX + 18, banner.midY, 4.2, accent)
+        write(g, t("全部动物", "All animals"), Self.r(banner.minX + 30, banner.minY, 260, 33), 13.5, accentInk, bold: true, left: true)
+        write(g, "\(AnimalBook.companionCount) " + t("款", "choices"), Self.r(banner.maxX - 120, banner.minY, 108, 33), 12, muted, bold: false, left: false)
 
-        if selection.isDuo {
-            pairPage(g)
-        } else if family == 2 {
-            let team = Self.r(Self.rx, 184, Self.rw, 65)
-            let selected = selection.isGroup
-            let hover = isHover("role", 40)
-            Self.fillRound(g, team, 13, (selected || hover) ? peach : soft, (selected || hover) ? accent : line, selected ? 1.6 : 1.0)
-            Pocket.Shelf.paint(g, id: 40, x: Double(Self.rx + 107), y: 220, scale: 54)
-            write(g, words.allFive, Self.r(Self.rx + 213, 188, 274, 27), 14, selected ? accentInk : ink, bold: true, left: true)
-            write(g, words.groupTip, Self.r(Self.rx + 213, 214, 295, 25), 11.5, muted, bold: false, left: true)
-            if selected {
-                check(g, team.maxX - 21, team.minY + 21)
-            }
-            addZone(team, "role", 40)
-            grid(g, columns: 5, total: 15, first: 0, top: 259, height: 96, gap: 8)
+        let editing = editingLook
+        if editing {
+            btn(g, Self.r(Self.rx, 181, 86, 30), "‹   " + t("返回", "Back"), "lookBack", 0, on: false, size: 12.5)
+            write(g, t("装扮", "Style") + "  ·  " + words.name(selection), Self.r(Self.rx + 96, 181, 441, 32), 14, ink, bold: true, left: true)
         } else {
-            let editing = family == 0 && editingLook
-            if editing {
-                btn(g, Self.r(Self.rx, 181, 86, 30), "‹   " + t("返回", "Back"), "lookBack", 0, on: false, size: 12.5)
-                write(g, t("装扮", "Style") + "  ·  " + words.name(selection), Self.r(Self.rx + 96, 181, 441, 32), 14, ink, bold: true, left: true)
-            } else {
-                write(g, family == 0 ? loc.coatSection : words.title, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
+            write(g, loc.coatSection, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
+            let pages = max(1, (filteredIds().count + 14) / 15)
+            if pages > 1 {
+                btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: false, size: 17, enabled: page > 0)
+                write(g, "\(min(max(0, page), pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 56, 27), 12.5, muted, bold: true)
+                btn(g, Self.r(Self.rx + 336, 182, 30, 28), "›", "pageNext", 0, on: false, size: 17, enabled: page < pages - 1)
             }
-            if family == 0 && !editing {
-                let pages = max(1, (filteredIds().count + 14) / 15)
-                if pages > 1 {
-                    btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: false, size: 17, enabled: page > 0)
-                    write(g, "\(min(max(0, page), pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 56, 27), 12.5, muted, bold: true)
-                    btn(g, Self.r(Self.rx + 336, 182, 30, 28), "›", "pageNext", 0, on: false, size: 17, enabled: page < pages - 1)
-                }
-                btn(g, Self.r(Self.rx + 370, 182, 88, 28), loc.randomCoat, "random", 0, on: false, size: 12)
-                btn(g, Self.r(Self.rx + 464, 182, 85, 28), t("装扮 ›", "Style ›"), "lookEdit", 0, on: false, size: 12)
-            } else if family == 1 {
-                let p1 = max(0, min(1, page))
-                btn(g, Self.r(Self.rx + 421, 181, 32, 29), "‹", "page", 0, on: false, size: 17, enabled: p1 > 0)
-                write(g, "\(p1 + 1)  /  2", Self.r(Self.rx + 454, 182, 60, 27), 12.5, muted, bold: true)
-                btn(g, Self.r(Self.rx + 517, 181, 32, 29), "›", "page", 1, on: false, size: 17, enabled: p1 < 1)
-            }
-            if family == 0 {
-                if editingLook {
-                    lookEditor(g, selection.id)
-                } else {
-                    groupBar(g)
-                    grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 268, height: 94, gap: 7)
-                }
-            } else {
-                grid(g, columns: 4, total: (family == 1 && page == 1) ? 11 : 12, first: page * 12, top: 222, height: 108, gap: 9)
-            }
+            btn(g, Self.r(Self.rx + 370, 182, 88, 28), loc.randomCoat, "random", 0, on: false, size: 12)
+            btn(g, Self.r(Self.rx + 464, 182, 85, 28), t("装扮 ›", "Style ›"), "lookEdit", 0, on: false, size: 12)
+        }
+        if editingLook {
+            lookEditor(g, selection.id)
+        } else {
+            groupBar(g)
+            grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 268, height: 94, gap: 7)
         }
 
         divider(g, Self.rx, 579, Self.rx + Self.rw)
         write(g, words.label, Self.r(Self.rx, 589, 54, 38), 13, muted, bold: true, left: true)
         bar(g, Self.r(Self.rx + 48, 589, 226, 38), loc.sizes, selection.size, "size", 12.5)
-        if selection.isFigure {
-            write(g, words.place, Self.r(Self.rx + 310, 589, 73, 38), 13, muted, bold: true, left: true)
-            let spotIdx = selection.spot + 1
-            let text = selection.spot == 4
-                ? "F2   \(Int(selection.pin.x.rounded())), \(Int(selection.pin.y.rounded()))"
-                : (spotIdx >= 0 && spotIdx < words.scenes.count ? words.scenes[spotIdx] : "")
-            let box = Self.r(Self.rx + 385, 590, 164, 36)
-            btn(g, box, text + "    ▾", "place", 0, on: places || selection.isFixed, size: 12.5)
-            if places {
-                positionMenu(g)
-            }
-        } else if family == 0 {
-            write(g, words.catCursor, Self.r(Self.rx + 284, 589, 265, 38), 11.5, muted)
-        } else {
-            write(g, words.stageOnly, Self.r(Self.rx + 284, 589, 265, 38), 12, muted)
-        }
+        write(g, words.catCursor, Self.r(Self.rx + 284, 589, 265, 38), 11.5, muted)
     }
 
     func groupBar(_ g: CGContext) {
@@ -256,10 +203,11 @@ extension StudioWindow {
             }
             addZone(box, tag, index)
         }
-        flag(g, 441, loc.laserTrailLabel, "laserTrail", current.laserTrail)
-        flag(g, 497, loc.toyReactionLabel, "toyReaction", current.toyReaction)
-        flag(g, 553, loc.yarnLabel, "yarn", current.yarn)
-        write(g, loc.cursorSafeNote, Self.r(Self.rx, 604, Self.rw, 26), 12, muted, bold: false, left: true)
+        flagW(g, Self.rx, 434, Self.rw, t("指针牵引毛线球", "Yarn ball on string"), "yarnString", current.yarnString)
+        flagW(g, Self.rx, 480, Self.rw, loc.laserTrailLabel, "laserTrail", current.laserTrail)
+        flagW(g, Self.rx, 526, Self.rw, loc.toyReactionLabel, "toyReaction", current.toyReaction)
+        flagW(g, Self.rx, 572, Self.rw, loc.yarnLabel, "yarn", current.yarn)
+        write(g, loc.cursorSafeNote, Self.r(Self.rx, 615, Self.rw, 24), 11, muted, bold: false, left: true)
     }
 
     func gestureCard(_ g: CGContext, _ i: Int, _ title: String, _ key: Int, _ top: CGFloat, _ height: CGFloat) {

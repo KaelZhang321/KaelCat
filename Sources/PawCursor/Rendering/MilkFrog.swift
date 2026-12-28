@@ -184,6 +184,28 @@ enum MilkSigil {
     static let w = 960, h = 480
     static let coverage: [[UInt8]] = build()
 
+    private enum Seg {
+        case m(CGFloat, CGFloat)
+        case c(CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat)
+        case l(CGFloat, CGFloat)
+    }
+
+    private static func shape(_ ctx: CGContext, _ segs: [Seg]) {
+        let path = CGMutablePath()
+        for seg in segs {
+            switch seg {
+            case .m(let x, let y): path.move(to: CGPoint(x: x, y: y))
+            case .c(let x1, let y1, let x2, let y2, let x3, let y3):
+                path.addCurve(to: CGPoint(x: x3, y: y3), control1: CGPoint(x: x1, y: y1), control2: CGPoint(x: x2, y: y2))
+            case .l(let x, let y): path.addLine(to: CGPoint(x: x, y: y))
+            }
+        }
+        path.closeSubpath()
+        ctx.addPath(path)
+        ctx.setFillColor(gray: 1, alpha: 1)
+        ctx.fillPath()
+    }
+
     static func build() -> [[UInt8]] {
         var data = [[UInt8]](repeating: [], count: 6)
         let gray = CGColorSpaceCreateDeviceGray()
@@ -191,55 +213,40 @@ enum MilkSigil {
         bytes.withUnsafeMutableBytes { buf in
             guard let ctx = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8,
                                       bytesPerRow: w, space: gray, bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return }
-            ctx.setFillColor(gray: 1, alpha: 1)
             ctx.translateBy(x: 0, y: CGFloat(h))
             ctx.scaleBy(x: 1, y: -1)
             for s in [-1.0, 1.0] {
                 ctx.saveGState()
                 ctx.translateBy(x: CGFloat(w / 2), y: CGFloat(h / 2))
                 ctx.scaleBy(x: CGFloat(s) * 4.7, y: 4.7)
-                fill(ctx, [0, -5, 8, -18, 20, -6, 10, 3, 10, 3, 6, 6, 2, 7, 0, 11, .nan])
-                fill(ctx, [0, -18, 9, -34, 34, -28, 33, -11, 33, -11, 34, 4, 8, 14, 0, 28,
-                           0, 28, 2, 13, 27, 2, 26, -10, 26, -10, 26, -20, 12, -27, 0, -13, .nan])
-                fill(ctx, [15, -5, 36, -28, 51, -23, 59, -45, 59, -45, 74, -37, 86, -39, 99, -48,
-                           .nan, 82, -28, .nan, 75, -35, .nan, 78, -27, 60, -35, 43, -21, 34, -17,
-                           34, -17, 27, -13, 21, -5, 15, -5, .nan])
-                fill(ctx, [24, -21, 52, -34, 65, -6, 37, 9, 37, 9, 60, -18, 32, -24, 24, -16, .nan])
-                fill(ctx, [0, 42, 0, 16, 49, 11, 62, -5, 62, -5, 60, 4, 47, 11, 34, 15,
-                           34, 15, 22, 22, 9, 24, 0, 42, .nan])
+                shape(ctx, [.m(0, -5), .c(8, -18, 20, -6, 10, 3), .c(6, 6, 2, 7, 0, 11)])
+                shape(ctx, [.m(0, -18), .c(9, -34, 34, -28, 33, -11), .c(34, 4, 8, 14, 0, 28),
+                            .c(2, 13, 27, 2, 26, -10), .c(26, -20, 12, -27, 0, -13)])
+                shape(ctx, [.m(15, -5), .c(36, -28, 51, -23, 59, -45), .c(74, -37, 86, -39, 99, -48),
+                            .l(82, -28), .l(75, -35), .l(78, -27), .c(60, -35, 43, -21, 34, -17), .c(27, -13, 21, -5, 15, -5)])
+                shape(ctx, [.m(24, -21), .c(52, -34, 65, -6, 37, 9), .c(60, -18, 32, -24, 24, -16)])
+                shape(ctx, [.m(0, 42), .c(0, 16, 49, 11, 62, -5), .c(60, 4, 47, 11, 34, 15), .c(22, 22, 9, 24, 0, 42)])
                 ctx.restoreGState()
             }
+            ctx.setFillColor(gray: 1, alpha: 1)
+            ctx.fillEllipse(in: CGRect(x: CGFloat(w / 2 - 9), y: CGFloat(h - 36), width: 18, height: 21))
         }
         data[0] = bytes
         for i in 1..<6 {
             let mw = w >> i, mh = h >> i
-            var prev = data[i - 1]
+            let prev = data[i - 1]
             var cur = [UInt8](repeating: 0, count: mw * mh)
-            for y in 0..<mh {
+            let prevStride = mw * 2
+            for j in 0..<mh {
                 for x in 0..<mw {
-                    let k = 4 * y * mw + x * 2
-                    let sum = Int(prev[k]) + Int(prev[k + 1]) + Int(prev[k + w * 2]) + Int(prev[k + w * 2 + 1]) + 2
-                    cur[y * mw + x] = UInt8(sum >> 2)
+                    let k = j * prevStride + x * 2
+                    let sum = Int(prev[k]) + Int(prev[k + 1]) + Int(prev[k + prevStride]) + Int(prev[k + prevStride + 1]) + 2
+                    cur[j * mw + x] = UInt8(sum >> 2)
                 }
             }
             data[i] = cur
         }
         return data
-    }
-
-    private static func fill(_ ctx: CGContext, _ pts: [Double]) {
-        let path = CGMutablePath()
-        var i = 0
-        while i < pts.count {
-            if pts[i].isNaN { i += 1; continue }
-            if i + 7 >= pts.count { break }
-            let (x0, y0, x1, y1, x2, y2, x3, y3) = (pts[i], pts[i + 1], pts[i + 2], pts[i + 3], pts[i + 4], pts[i + 5], pts[i + 6], pts[i + 7])
-            path.move(to: CGPoint(x: x0, y: y0))
-            path.addCurve(to: CGPoint(x: x3, y: y3), control1: CGPoint(x: x1, y: y1), control2: CGPoint(x: x2, y: y2))
-            i += 8
-        }
-        ctx.addPath(path)
-        ctx.fillPath()
     }
 
     static func paint(_ baseColor: UInt32, _ dye: UInt32, _ t: Double, _ y: Double, _ visible: Double, _ scale: Int) -> UInt32 {

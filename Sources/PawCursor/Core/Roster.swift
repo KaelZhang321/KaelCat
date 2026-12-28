@@ -148,7 +148,8 @@ final class Roster {
     var current: Partner { slots[active] }
 
     func select(_ next: Partner) {
-        precondition(next.isValid, "Invalid partner")
+        // Only animal companions are selectable; ignore bubu/balls/duo requests.
+        guard next.kind == Partner.cat, next.isValid else { return }
         if current == next { return }
         previous = current
         hasPrevious = true
@@ -241,7 +242,11 @@ final class Roster {
         for i in 0..<4 {
             levels[i] = header[i + 3]
         }
-        active = header[1]
+        // Migrate legacy saved Bubu/Balls/Duo selections back to the animal partner slot.
+        if slots[0].kind != Partner.cat || !slots[0].isValid {
+            slots[0] = Partner.make(Partner.cat, 0)
+        }
+        active = 0
         muted = header[2] != 0
         previous = prev
         hasPrevious = (lines.count == 6) && (current != prev)

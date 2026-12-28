@@ -218,7 +218,7 @@ enum StudioAndMotionChecks {
             if step % 30 == 15 {
                 _ = st.frame(scale: 1.0, darkMode: step % 60 == 15)
             }
-            if st.page < 0 || st.page > 20 || (st.family == 1 && st.page > 1) || st.family < 0 || st.family > 3 || st.activeTab < 0 || st.activeTab > 3 {
+            if st.page < 0 || st.page > 20 || st.family != 0 || st.selection.kind != Partner.cat || st.activeTab < 0 || st.activeTab > 3 {
                 throw MotionChecks.CheckError(message: "Studio state escaped valid bounds at step \(step): family=\(st.family) tab=\(st.activeTab) page=\(st.page)")
             }
         }
@@ -241,11 +241,146 @@ enum StudioAndMotionChecks {
                 throw MotionChecks.CheckError(message: "Sparrow scale expected 0.8, got \(AnimalBook.scale(id))")
             }
         }
+        _ = MilkSigil.coverage.count
+        for sc in 1...4 {
+            _ = MilkSigil.paint(0xffe8a832, 0xffffd870, 0.12, -0.2, 0.8, sc)
+        }
         // Species portraits must render non-empty square buffers via the shared helper.
-        for id in [16, 63, 69, 72, 75, 80, 82, 87] {
+        for id in [16, 59, 63, 69, 72, 75, 80, 82, 87] {
             guard let buf = Cat.portraitBuffer(id), buf.width == buf.height, buf.width > 40 else {
                 throw MotionChecks.CheckError(message: "portraitBuffer failed for id \(id)")
             }
+        }
+    }
+
+    private static func verifyPartnerAndYarnString() throws {
+        // 1. Animals-only Studio partner filtering.
+        let st = StudioWindow()
+        var state = StudioWindow.State()
+        state.artReady = true
+        st.syncState(state)
+        st.beginDraft(state)
+        st.dpi = 1.0
+        for f in [1, 2, 3, -4, 99] {
+            st.selectFamily(f)
+            if st.family != 0 || st.selection.kind != Partner.cat {
+                throw MotionChecks.CheckError(message: "selectFamily(\(f)) escaped animal family")
+            }
+        }
+        st.dispatch("family", 3)
+        if st.family != 0 { throw MotionChecks.CheckError(message: "dispatch family=3 left animal family") }
+        let galleryFrame = st.frame(scale: 1.0, darkMode: false)
+        _ = galleryFrame
+        if st.zones.contains(where: { $0.tag == "family" }) {
+            throw MotionChecks.CheckError(message: "Family switcher zones should be removed from gallery")
+        }
+        if !st.zones.contains(where: { $0.tag == "role" }) || !st.zones.contains(where: { $0.tag == "groupPick" }) {
+            throw MotionChecks.CheckError(message: "Animal gallery missing role or group zones")
+        }
+        st.dispatch("tab", 1)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        for tag in ["yarnString", "laserTrail", "toyReaction", "yarn"] {
+            guard st.zones.contains(where: { $0.tag == tag }) else {
+                throw MotionChecks.CheckError(message: "Pointer tab missing toggle zone \(tag)")
+            }
+        }
+        let flagTags = ["yarnString", "laserTrail", "toyReaction", "yarn"]
+        for i in 0..<flagTags.count {
+            guard let ra = st.zones.first(where: { $0.tag == flagTags[i] })?.rect else { continue }
+            for j in (i + 1)..<flagTags.count {
+                if let rb = st.zones.first(where: { $0.tag == flagTags[j] })?.rect, ra.intersects(rb) {
+                    throw MotionChecks.CheckError(message: "Pointer toggle overlap: \(flagTags[i]) vs \(flagTags[j])")
+                }
+            }
+        }
+
+        // Roster ignores non-animal selections and migrates legacy active slots.
+        let r = Roster()
+        r.select(Partner.make(Partner.bubu, 0))
+        r.select(Partner.make(Partner.balls, Partner.allFive))
+        r.select(Partner.make(Partner.pair, 0))
+        if r.active != Partner.cat || r.current.kind != Partner.cat {
+            throw MotionChecks.CheckError(message: "Roster.select accepted non-animal partner")
+        }
+        let legacyText = "2,2,0,2,0,0,0\n0,5,1,-1,0,0\n1,0,1,-1,0,0\n2,40,1,-1,0,0\n3,0,1,-1,0,0\n"
+        if !r.parse(legacyText) || r.active != Partner.cat || r.current.kind != Partner.cat {
+            throw MotionChecks.CheckError(message: "Roster.parse failed to migrate legacy non-animal active slot")
+        }
+
+        // 2. Trailing yarn string physics: gravity settle, inertial lag, bounded stretch, teleport safety.
+        func assertFiniteAndBounded(_ p: YarnStringPhysics, anchorPtr: CGPoint, label: String) throws {
+            let a = p.anchor(for: anchorPtr)
+            for (i, pt) in p.points.enumerated() {
+                guard pt.x.isFinite && pt.y.isFinite else {
+                    throw MotionChecks.CheckError(message: "Yarn node \(i) non-finite during \(label)")
+                }
+                let reach = hypot(Double(pt.x - a.x), Double(pt.y - a.y))
+                if i > 0 && reach > Double(YarnStringPhysics.segmentLength) * Double(i) * 1.13 + 2.0 {
+                    throw MotionChecks.CheckError(message: "Yarn string overstretched (\(reach)) during \(label)")
+                }
+            }
+        }
+
+        let phys = YarnStringPhysics()
+        let home = CGPoint(x: 600, y: 300)
+        phys.reset(pointer: home)
+        var t = 0.0
+        for _ in 0..<180 {
+            t += 1.0 / 60.0
+            phys.step(dt: 1.0 / 60.0, pointer: home, time: t)
+        }
+        try assertFiniteAndBounded(phys, anchorPtr: home, label: "settle")
+        if phys.ballCenter.y < home.y + 95 || phys.ballCenter.y > home.y + 180 {
+            throw MotionChecks.CheckError(message: "Yarn ball did not hang naturally below cursor: y=\(phys.ballCenter.y)")
+        }
+
+        // Sweep right: ball should lag behind pointer due to inertia.
+        var cursor = home
+        var lagged = false
+        for f in 0..<45 {
+            cursor.x += 14
+            t += 1.0 / 60.0
+            phys.step(dt: 1.0 / 60.0, pointer: cursor, time: t)
+            if f >= 6 && phys.ballCenter.x < cursor.x - 15 { lagged = true }
+            try assertFiniteAndBounded(phys, anchorPtr: cursor, label: "sweep")
+        }
+        if !lagged {
+            throw MotionChecks.CheckError(message: "Yarn ball showed no inertial lag during pointer sweep")
+        }
+
+        // Chaotic flicks + teleports + irregular dt must never blow up.
+        var seed: UInt64 = 0x9e3779b97f4a7c15
+        func nextRand() -> Double {
+            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            return Double((seed >> 11) & ((1 << 53) - 1)) / Double(1 << 53)
+        }
+        for f in 0..<1200 {
+            let jump = (f % 55 == 0) ? 900.0 : 85.0
+            cursor = CGPoint(x: cursor.x + (nextRand() - 0.5) * jump, y: cursor.y + (nextRand() - 0.5) * jump)
+            cursor.x = max(20, min(1920, cursor.x))
+            cursor.y = max(20, min(1080, cursor.y))
+            let dt = f % 97 == 0 ? 0.0 : (f % 131 == 0 ? 0.2 : 1.0 / 60.0)
+            t += max(dt, 0.001)
+            phys.step(dt: dt, pointer: cursor, time: t)
+            try assertFiniteAndBounded(phys, anchorPtr: cursor, label: "chaos f\(f)")
+        }
+
+        // Rendering smoke check: string + yarn ball must paint visible pixels.
+        let buf = PixelBuffer(width: 420, height: 420)
+        buf.clear()
+        let ctx = buf.context
+        ctx.saveGState()
+        ctx.translateBy(x: 210 - home.x, y: 210 - home.y)
+        phys.reset(pointer: home)
+        for k in 0..<30 {
+            phys.step(dt: 1.0 / 60.0, pointer: CGPoint(x: home.x + CGFloat(k) * 2.5, y: home.y), time: t + Double(k) / 60.0)
+        }
+        YarnStringRenderer.draw(ctx, physics: phys)
+        ctx.restoreGState()
+        var lit = 0
+        for i in 0..<(buf.width * buf.height) where (buf.pixels[i] >> 24) > 120 { lit += 1 }
+        if lit < 300 {
+            throw MotionChecks.CheckError(message: "Yarn string rendering produced too few visible pixels (\(lit))")
         }
     }
 
@@ -255,6 +390,40 @@ enum StudioAndMotionChecks {
         fflush(stdout)
         try verifyAppearanceAlignment()
         print("PASS: animal appearance alignment (species scale in catScale + portrait buffers)")
+        fflush(stdout)
+        try verifyPartnerAndYarnString()
+        // Studio stage must render the trailing yarn string in stage-local space even after
+        // paintActors mutates/restores its CTM (regression guard for paintActors transform leak).
+        do {
+            let stageWin = StudioWindow()
+            var stState = StudioWindow.State()
+            stState.artReady = true
+            stState.yarnString = true
+            stageWin.syncState(stState)
+            stageWin.beginDraft(stState)
+            stageWin.dpi = 1.0
+            stageWin.inside = true
+            for i in 0..<25 {
+                stageWin.stagePointer = CGPoint(x: 95 + CGFloat(i) * 3, y: 80 + CGFloat(i))
+                stageWin.stepPreview(1.0 / 60.0)
+            }
+            let fb = stageWin.frame(scale: 1.0, darkMode: false)
+            var pinkPx = 0
+            for py in Int(stageWin.stage.minY)..<Int(stageWin.stage.maxY) {
+                for px in Int(stageWin.stage.minX)..<Int(stageWin.stage.maxX) {
+                    let v = fb.pixels[py * fb.width + px]
+                    let r = Int((v >> 16) & 0xff), g = Int((v >> 8) & 0xff), b = Int(v & 0xff)
+                    if r > 215 && g >= 125 && g <= 195 && b >= 150 && b <= 210 && (r - g) >= 45 {
+                        pinkPx += 1
+                    }
+                }
+            }
+            if pinkPx < 80 {
+                print("TEST FAILED: Studio stage yarn string drew too few pink pixels (\(pinkPx))")
+                exit(1)
+            }
+        }
+        print("PASS: animals-only partner filter + trailing yarn string physics and rendering")
         fflush(stdout)
         try verifyStudioCrashPaths()
         print("PASS: Studio mode/tab/page switching stress (60,000 random ops + family/page-next sequences, zero crashes)")
