@@ -190,8 +190,11 @@ final class GlobalInput {
         input.hidReady = input.hidKeyboardCount > 0
     }
 
+    private var hidInstallAt: CFAbsoluteTime = 0
+
     private func installHardwareKeyMonitor() {
         guard hidManager == nil else { return }
+        hidInstallAt = CFAbsoluteTimeGetCurrent()
         let manager = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
         let matching: [String: Any] = [
             kIOHIDDeviceUsagePageKey: kHIDPage_GenericDesktop,
@@ -228,12 +231,15 @@ final class GlobalInput {
     /// while the app is already running, swap the fallback for the live listen-only tap
     /// and bring up the raw HID keyboard monitor.
     func refreshKeyMonitorIfNeeded() {
-        guard !tapReady || !hidReady else { return }
+        let hidStale = !hidReady && hidKeyboardCount == 0 && hidManager != nil && CFAbsoluteTimeGetCurrent() - hidInstallAt > 5.0
+        guard !tapReady || !hidReady || hidStale else { return }
         let now = CFAbsoluteTimeGetCurrent()
         guard now - lastKeyMonitorCheck >= 1.5 else { return }
         lastKeyMonitorCheck = now
-        guard CGPreflightListenEventAccess() else { return }
-        if !tapReady {
+        let cgGranted = CGPreflightListenEventAccess()
+        let hidGranted = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+        guard cgGranted || hidGranted else { return }
+        if !tapReady && cgGranted {
             if let gk = globalKeyMonitor {
                 NSEvent.removeMonitor(gk)
                 globalKeyMonitor = nil
@@ -249,9 +255,17 @@ final class GlobalInput {
             }
             installGlobalKeyTap(requestAccess: false)
         }
-        if !hidReady && hidManager == nil {
+        // Rebuild HID session if permission was just re-granted or after an ad-hoc re-sign left
+        // an open-but-deviceless HID manager; once user toggles the switch off/on this recovers.
+        if !hidReady && (hidManager == nil || hidStale) {
+            teardownHardwareKeyMonitor()
             installHardwareKeyMonitor()
         }
+    }
+
+    func forceRefreshKeyMonitors() {
+        lastKeyMonitorCheck = 0
+        refreshKeyMonitorIfNeeded()
     }
 
     private func installGlobalKeyTap(requestAccess: Bool) {
@@ -469,5 +483,16 @@ final class GlobalInput {
 
     deinit {
         stop()
+    }
+}
+
+
+/// Pure classification for the Studio input-monitoring self-check banner.
+/// 0 = healthy, 1 = permission not granted, 2 = granted per TCC but listeners are not live.
+enum KeyPermissionPolicy {
+    static func issue(inputMonitoringGranted: Bool, hidGranted: Bool, keyMonitorReady: Bool) -> Int {
+        if !inputMonitoringGranted && !hidGranted { return 1 }
+        if !keyMonitorReady { return 2 }
+        return 0
     }
 }

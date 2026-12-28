@@ -782,6 +782,15 @@ enum StudioAndMotionChecks {
             throw MotionChecks.CheckError(message: "Mood toggle callback failed")
         }
 
+        // Permission classification policy boundaries.
+        if KeyPermissionPolicy.issue(inputMonitoringGranted: false, hidGranted: false, keyMonitorReady: false) != 1 ||
+           KeyPermissionPolicy.issue(inputMonitoringGranted: true, hidGranted: false, keyMonitorReady: false) != 2 ||
+           KeyPermissionPolicy.issue(inputMonitoringGranted: false, hidGranted: true, keyMonitorReady: false) != 2 ||
+           KeyPermissionPolicy.issue(inputMonitoringGranted: true, hidGranted: true, keyMonitorReady: true) != 0 ||
+           KeyPermissionPolicy.issue(inputMonitoringGranted: true, hidGranted: true, keyMonitorReady: false) != 2 {
+            throw MotionChecks.CheckError(message: "KeyPermissionPolicy classification wrong")
+        }
+
         // Permission banner renders when issue flagged and keyPermFix dispatches.
         state.keyPermIssue = 2
         st.syncState(state)

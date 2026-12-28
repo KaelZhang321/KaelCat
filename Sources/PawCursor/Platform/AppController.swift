@@ -732,6 +732,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onOpenInputMonitoringRequested = { [weak self] in
+            guard let self else { return }
+            if self.currentKeyPermissionIssue() != 0 {
+                _ = CGRequestListenEventAccess()
+            }
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+                NSWorkspace.shared.open(url)
+            }
+            // Retry listeners periodically over the next 20s while the user toggles the switch.
+            for delay in [1.5, 4.0, 8.0, 13.0, 19.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                    guard let self else { return }
+                    self.globalInput.forceRefreshKeyMonitors()
+                    if self.studio.isVisible { self.syncStudio() }
+                }
+            }
+        }
         studio.onMoodToggled = { [weak self] in
             guard let self else { return }
             self.moodEnabled.toggle()
@@ -794,7 +811,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func tStr(_ zh: String, _ en: String) -> String { lang <= 1 ? zh : en }
 
     /// Current permission status code (0 = ok, 1 = Input Monitoring not granted, 2 = granted but monitor inactive).
-    private func currentKeyPermissionIssue() -> Int { 0 }
+private func currentKeyPermissionIssue() -> Int {
+        let cgGranted = GlobalInput.inputMonitoringGranted
+        let hidGranted = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+        return KeyPermissionPolicy.issue(
+            inputMonitoringGranted: cgGranted,
+            hidGranted: hidGranted,
+            keyMonitorReady: globalInput.keyMonitorReady
+        )
+    }
 
     private func buildStudioState(monitorDpi: Float) -> StudioWindow.State {
         return StudioWindow.State(
@@ -834,7 +859,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quipCooldown: quipCooldownIndex,
             moodEnabled: moodEnabled,
             moodLabel: moodEnabled ? mood.label(lang: lang) : tStr("心情陪伴已关闭", "Mood mode off"),
-            keyPermIssue: 0 // wired in item 1
+            keyPermIssue: currentKeyPermissionIssue()
         )
     }
 

@@ -320,8 +320,8 @@ extension StudioWindow {
         g.restoreGState()
         Self.dot(g, rect.minX + 16, rect.midY, 4.5, warning)
         let msg = current.keyPermIssue == 1
-            ? t("未开启输入监控，键盘功能不可用", "Input Monitoring off")
-            : t("监听未连上，需重开权限开关", "Monitor stale · toggle access")
+            ? t("未开启输入监控，打字陪伴不可用", "Input Monitoring off")
+            : t("已授权但未连上，需关开权限开关", "Granted but stale · toggle off/on")
         write(g, msg, Self.r(rect.minX + 26, rect.minY, 224, rect.height), 11.5, ink, bold: true, left: true)
         btn(g, Self.r(rect.maxX - 84, rect.minY + 5, 78, 28), t("去开启", "Open"), "keyPermFix", 0, on: true, size: 11.5)
     }
