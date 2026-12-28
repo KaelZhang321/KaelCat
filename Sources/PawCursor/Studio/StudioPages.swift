@@ -37,10 +37,10 @@ extension StudioWindow {
         } else {
             write(g, family == 0 ? loc.coatSection : words.title, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
             if family == 0 {
-                let pages = max(1, (AnimalBook.companionCount + 14) / 15)
+                let pages = max(1, (AnimalBook.galleryIds.count + 14) / 15)
                 if pages > 1 {
                     btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: page <= 0, size: 17)
-                    write(g, "\(page + 1) / \(pages)", Self.r(Self.rx + 278, 182, 58, 27), 12.5, muted, bold: true)
+                    write(g, "\(min(page, pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 58, 27), 12.5, muted, bold: true)
                     btn(g, Self.r(Self.rx + 338, 182, 30, 28), "›", "pageNext", 0, on: page >= pages - 1, size: 17)
                 }
                 btn(g, Self.r(Self.rx + 405, 182, 144, 28), loc.randomCoat, "random", 0, on: false, size: 12)
@@ -77,15 +77,17 @@ extension StudioWindow {
     }
 
     func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
-        let start = family == 0 ? page * 15 : 0
-        let total = family == 0 ? AnimalBook.companionCount : total
-        let shown = family == 0 ? max(0, min(15, total - start)) : total
+        let gallery = AnimalBook.galleryIds
+        let pages = max(1, (gallery.count + 14) / 15)
+        let safePage = family == 0 ? max(0, min(page, pages - 1)) : page
+        let start = family == 0 ? safePage * 15 : 0
+        let totalCount = family == 0 ? gallery.count : total
+        let shown = family == 0 ? max(0, min(15, totalCount - start)) : totalCount
         for i in 0..<shown {
             // Give the last row the full width for long, localized names.
             let across = family == 0 ? min(columns, shown - i + i % columns) : columns
             let width = (Self.rw - CGFloat(across - 1) * gap) / CGFloat(across)
             var card = selection
-            let gallery = AnimalBook.enabledIds
             card.id = family == 0 ? gallery[start + i] : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
             let selected = selection.id == card.id
             let hover = isHover("role", card.id)

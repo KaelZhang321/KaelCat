@@ -11,8 +11,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake"
     ]
     private static let levels = [0, 15, 35, 65, 100]
-    private static let testFrames = 512 + 24 * (16 + AnimalBook.enabledIds.count) // dynamic
-    private var testCoats: [Int] { Array(0..<16) + AnimalBook.enabledIds }
+    private static let testFrames = 512 + 24 * AnimalBook.galleryIds.count // dynamic
+    private var testCoats: [Int] { AnimalBook.galleryIds }
 
     private struct FrameSample {
         var pointer: CGPoint = .zero
@@ -1428,7 +1428,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let studioProbe = StudioWindow()
             for id in 0..<AppLocale.count {
                 var st = StudioWindow.State()
-                st.coat = (Array(0..<16) + AnimalBook.enabledIds)[id % AnimalBook.companionCount]
+                st.coat = AnimalBook.galleryIds[id % AnimalBook.galleryIds.count]
                 st.size = 1
                 st.volumeIndex = 2
                 st.lang = id
@@ -1449,6 +1449,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if let png = rep.representation(using: .png, properties: [:]) {
                         try? png.write(to: url)
                     }
+                }
+            }
+            // Every companion gallery page must render (including the last partial page).
+            let pageCount = max(1, (AnimalBook.galleryIds.count + 14) / 15)
+            for p in 0..<pageCount {
+                var st = StudioWindow.State()
+                st.book = Roster()
+                st.coat = AnimalBook.galleryIds[min(p * 15, AnimalBook.galleryIds.count - 1)]
+                st.size = 1
+                st.volumeIndex = 2
+                st.lang = 0
+                st.dpi = 1
+                let snap = studioProbe.snapshot(state: st, tab: 0, darkMode: false)
+                if snap.makeCGImage() == nil {
+                    throw MotionChecks.CheckError(message: "StudioWindow gallery page \(p) render failed")
                 }
             }
             if let dir = snapDir, !dir.isEmpty {
@@ -1499,7 +1514,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let dir = ProcessInfo.processInfo.environment["PAWCURSOR_PORTRAIT_DIR"], !dir.isEmpty {
                 try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
                 let model = Cat(density: 2)
-                for id in Array(0..<AnimalBook.first) + AnimalBook.enabledIds {
+                for id in AnimalBook.galleryIds {
                     let src = PixelBuffer(width: 344, height: 344)
                     var pose = Moves.sit(0.38, false)
                     pose.yaw = -0.58

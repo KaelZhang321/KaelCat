@@ -113,6 +113,8 @@ enum AnimalBook {
     /// Catalog entries whose species bodies are ported (gallery shows only these).
     static let enabledIds: [Int] = Array(first..<89)
     /// Selectable companion count in the gallery (16 base + 44 ported).
+    /// All selectable companion ids in gallery order (base cats first, then ported species).
+    static let galleryIds: [Int] = Array(0..<first) + enabledIds
     static let companionCount = first + enabledIds.count
     /// Highest companion id + 1 (gaps exist for species not ported yet).
     static let idCount = 89

@@ -432,7 +432,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         if id != 0 && !current.artReady { return }
         family = id
         if id == 0 {
-            page = AnimalBook.enabledIds.firstIndex(of: selection.id).map { $0 / 15 } ?? 0
+            page = AnimalBook.galleryIds.firstIndex(of: selection.id).map { $0 / 15 } ?? 0
         } else {
             page = id == 1 ? Pocket.Shelf.indexOf(selection.id) / 12 : 0
         }
@@ -564,7 +564,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         if family == 3 { return }
         drafts[family].id = id
         if family == 0 {
-            page = AnimalBook.enabledIds.firstIndex(of: id).map { $0 / 15 } ?? 0
+            page = AnimalBook.galleryIds.firstIndex(of: id).map { $0 / 15 } ?? 0
         } else if family == 1 {
             page = Pocket.Shelf.indexOf(id) / 12
         }
@@ -755,7 +755,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
                 if family == 3 { return true }
                 if family == 0 {
-                    let ids = AnimalBook.enabledIds
+                    let ids = AnimalBook.galleryIds
                     let total = ids.count
                     let step = keyCode == 123 ? -1 : keyCode == 124 ? 1 : keyCode == 126 ? -5 : 5
                     let cur = ids.firstIndex(of: selection.id) ?? 0
@@ -815,14 +815,14 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             if family == 0 { page = max(0, page - 1); invalidate() }
         case "pageNext":
             if family == 0 {
-                let pages = max(1, (AnimalBook.companionCount + 14) / 15)
+                let pages = max(1, (AnimalBook.galleryIds.count + 14) / 15)
                 page = min(pages - 1, page + 1)
                 invalidate()
             }
         case "role":
             chooseId(idx)
         case "random":
-            let ids = AnimalBook.enabledIds
+            let ids = AnimalBook.galleryIds
             let total = ids.count
             var k = Int.random(in: 0..<total)
             if ids[k] == selection.id { k = (k + 1) % total }

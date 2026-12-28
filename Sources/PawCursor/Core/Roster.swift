@@ -60,7 +60,7 @@ struct Partner: Equatable, Hashable {
     static var gallery: [Partner] {
         var all: [Partner] = []
         all.reserveCapacity(catCount + 23 + 16)
-        for id in Array(0..<AnimalBook.first) + AnimalBook.enabledIds {
+        for id in AnimalBook.galleryIds {
             all.append(Partner.make(cat, id))
         }
         for i in 0..<sproutCount {

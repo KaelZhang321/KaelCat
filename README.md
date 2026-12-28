@@ -55,7 +55,7 @@
 
 | 伙伴 | 亮点与玩法 | 实机预览 |
 | --- | --- | --- |
-| **[小猫](docs/images/studio-cat.png)**<br>14 种伙伴（12 猫 + 小熊猫 + 凯米尔色缅因猫）× 16 种动作 | 3D 骨架 IK + CPU 毛发体积光栅化。左键拍左爪、右键拍右爪、中键双爪拍；把鼠标移到头顶轻抚听它呼噜打转；支持洗脸、踩奶、飞扑、三连拍。 | <img src="docs/images/studio-cat.png" width="260" alt="14 种伙伴预览"/> |
+| **[小猫](docs/images/studio-cat.png)**<br>89 种伙伴（19 只猫/小熊猫 + 仓鼠、狐狸、柴犬、兔、企鹅、浣熊、雪貂等 70 款新伙伴）× 16 种动作 | 3D 骨架 IK + CPU 毛发体积光栅化。左键拍左爪、右键拍右爪、中键双爪拍；把鼠标移到头顶轻抚听它呼噜打转；支持洗脸、踩奶、飞扑、三连拍。 | <img src="docs/images/studio-cat.png" width="260" alt="89 种伙伴预览"/> |
 | **[卜卜](docs/images/studio-bubu.png)**<br>23 款造型 | 车床 3D 光照公仔引擎。选经典橙卜，左键落地露小牙、中键应援看星星眼、右键比心。 | <img src="docs/images/studio-bubu.png" width="260" alt="23 款卜卜预览"/> |
 | **[五球](docs/images/studio-five.png)**<br>15 + 1 | 从 15 款单体造型中任选一颗，或让五颗同台守在屏幕角落接力人浪。 | <img src="docs/images/studio-five.png" width="260" alt="五球预览"/> |
 | **[双宠](docs/images/studio-duo.png)**<br>暹罗猫 × 经典橙卜 | 点「追逐」，卜卜先跳、小猫紧追，折返时卜卜从小猫头顶优雅跃过；右键卜卜比心、小猫歪头。 | <img src="docs/images/studio-duo.png" width="260" alt="双宠预览"/> |
