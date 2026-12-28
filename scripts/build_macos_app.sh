@@ -65,9 +65,21 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-echo "==> 5. Ad-hoc signing PawCursor.app..."
-codesign --force --deep --sign - "$APP"
+echo "==> 5. Code signing PawCursor.app with stable local identity..."
+SIGN_IDENTITY="${PAWCURSOR_SIGN_IDENTITY:-PawCursor Local Signing}"
+if [ "${PAWCURSOR_ADHOC:-0}" != "1" ]; then
+  if "$ROOT_DIR/scripts/ensure_local_signing_identity.sh" && \
+     codesign --force --deep --timestamp=none --sign "$SIGN_IDENTITY" "$APP"; then
+    echo "Signed with fixed identity: $SIGN_IDENTITY"
+  else
+    echo "WARNING: fixed identity unavailable; falling back to ad-hoc signing."
+    codesign --force --deep --sign - "$APP"
+  fi
+else
+  codesign --force --deep --sign - "$APP"
+fi
 codesign --verify --deep --strict "$APP"
+codesign -d -r- "$APP" 2>&1 | grep "designated" || true
 
 echo "Built runnable macOS app successfully:"
 echo "  $APP"
