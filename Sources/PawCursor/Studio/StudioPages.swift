@@ -4,7 +4,7 @@ import CoreGraphics
 extension StudioWindow {
     func gallery(_ g: CGContext) {
         let names = words.families
-        let suffix = ["   12", "   23", "   15 + 1", ""]
+        let suffix = ["   \(Cat.coatCount)", "   23", "   15 + 1", ""]
         for i in 0..<4 {
             let tab = Self.r(Self.rx + CGFloat(i * 139), 138, 132, 33)
             if !current.artReady && i != 0 {
@@ -43,7 +43,11 @@ extension StudioWindow {
                 write(g, "\(page + 1)  /  2", Self.r(Self.rx + 454, 182, 60, 27), 12.5, muted, bold: true)
                 btn(g, Self.r(Self.rx + 517, 181, 32, 29), "›", "page", 1, on: page == 1, size: 17)
             }
-            grid(g, columns: 4, total: (family == 1 && page == 1) ? 11 : 12, first: page * 12, top: 222, height: 108, gap: 9)
+            if family == 0 {
+                grid(g, columns: 5, total: Cat.coatCount, first: 0, top: 222, height: 108, gap: 9)
+            } else {
+                grid(g, columns: 4, total: (family == 1 && page == 1) ? 11 : 12, first: page * 12, top: 222, height: 108, gap: 9)
+            }
         }
 
         divider(g, Self.rx, 579, Self.rx + Self.rw)
@@ -67,8 +71,10 @@ extension StudioWindow {
     }
 
     func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
-        let width = (Self.rw - CGFloat(columns - 1) * gap) / CGFloat(columns)
         for i in 0..<total {
+            // Give the last row the full width for long, localized names.
+            let across = family == 0 ? min(columns, total - i + i % columns) : columns
+            let width = (Self.rw - CGFloat(across - 1) * gap) / CGFloat(across)
             var card = selection
             card.id = family == 0 ? i : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
             let selected = selection.id == card.id
@@ -206,7 +212,7 @@ extension StudioWindow {
         write(g, words.mouse + "    ·    " + words.name(selection), Self.r(Self.rx, 140, Self.rw, 36), 15, ink, bold: true, left: true)
         for i in 0..<4 {
             let key = family == 0 ? (4 + i) : (i == 2 ? (selection.isGroup ? 4 : 3) : (i == 3 ? 2 : i))
-            let title = family == 0 ? loc.studioActions[key] : (family == 3 ? words.duetNotes[i] : words.moves[key])
+            let title = family == 0 ? petAction(key) : (family == 3 ? words.duetNotes[i] : words.moves[key])
             gestureCard(g, i, title, key, 184, 60)
         }
         write(g, words.gestures, Self.r(Self.rx, 327, Self.rw, 32), 14, ink, bold: true, left: true)
@@ -217,7 +223,7 @@ extension StudioWindow {
                 btn(
                     g,
                     Self.r(Self.rx + CGFloat((i % 3) * 186), CGFloat(365 + (i / 3) * 66), 176, 56),
-                    key == 12 ? loc.quickChips[2] : loc.studioActions[key],
+                    key == 12 ? loc.quickChips[2] : petAction(key),
                     "cat",
                     key,
                     on: false,

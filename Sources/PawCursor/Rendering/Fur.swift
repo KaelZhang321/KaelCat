@@ -1,29 +1,33 @@
 import Foundation
 
-// Procedural 12-coat fur shading, facial mask, eye/pupil/glint, ear & paw pads, and portrait icon cache.
+// Procedural 14-coat fur shading, facial mask, eye/pupil/glint, ear & paw pads, and portrait icon cache.
 extension Cat {
     static let furs: [UInt32] = [
         0x181622, 0xff9d49, 0xfffdf8, 0xfff1d8, 0xc8cfd8, 0xc0906b,
-        0xf5dfc0, 0xfffdf9, 0xfffaf2, 0x768296, 0xffdfb0, 0xf7f9fc
+        0xf5dfc0, 0xfffdf9, 0xfffaf2, 0x768296, 0xffdfb0, 0xf7f9fc,
+        0xc94d23, 0xfffbf5
     ]
     static let marks: [UInt32] = [
         0x050505, 0xc15b27, 0x868a94, 0x322b37, 0x424855, 0x4d3027,
-        0x422d32, 0x221f2b, 0x6a4a3b, 0x525d70, 0x9e602e, 0x757f90
+        0x422d32, 0x221f2b, 0x6a4a3b, 0x525d70, 0x9e602e, 0x757f90,
+        0x40212a, 0xd76f47
     ]
     static let irises: [UInt32] = [
         0xffcc53, 0xffedaf, 0x55c8c5, 0xe6ba50, 0xc1df74, 0xcfde78,
-        0x5dcafa, 0x88df74, 0x48b0fa, 0xf5a638, 0x5ad67c, 0x50d68a
+        0x5dcafa, 0x88df74, 0x48b0fa, 0xf5a638, 0x5ad67c, 0x50d68a,
+        0xac5b30, 0x56bca6
     ]
     static let rims: [UInt32] = [
         0x3d364b, 0xb4520f, 0x716f78, 0x844b32, 0x384354, 0x55301f,
-        0x825f55, 0x4f4b5c, 0x8a6d5e, 0x465062, 0x8c5b34, 0x667082
+        0x825f55, 0x4f4b5c, 0x8a6d5e, 0x465062, 0x8c5b34, 0x667082,
+        0x612823, 0x96604e
     ]
 
     private static var portraitCache = [Int: PixelBuffer]()
 
-    /// Loads and caches `cat0.png`..`cat11.png` via `ResourceLoader.assetURL` and `PixelBuffer.fromPNG(url:)`.
+    /// Loads and caches `cat0.png`..`cat13.png` via `ResourceLoader.assetURL` and `PixelBuffer.fromPNG(url:)`.
     static func portrait(forCoat id: Int) -> PixelBuffer? {
-        let idx = max(0, min(11, id))
+        let idx = max(0, min(Cat.coatCount - 1, id))
         if let cached = portraitCache[idx] {
             return cached
         }
@@ -51,7 +55,7 @@ extension Cat {
     }
 
     func palette() {
-        let c = max(0, min(11, coat))
+        let c = max(0, min(Cat.coatCount - 1, coat))
         coat = c
         fur = Self.rgb(Self.furs[c])
         stripe = Self.rgb(Self.marks[c])
@@ -100,12 +104,20 @@ extension Cat {
         velvetHiK = c == 0 ? 0.46 : c == 2 ? 0.0 : (c == Self.cow || c == Self.silver) ? 0.14 : c == Self.blue ? 0.34 : 0.22
         velvetLoK = c == 0 ? 0.18 : c == 2 ? 0.30 : c == Self.blue ? 0.28 : c == Self.cow ? 0.26 : 0.24
 
-        eyeSize = 5.53 + 0.28 * p.spark
+        if isPlume {
+            border = c == Self.redPanda ? Self.rgb(0x61282a) : Self.rgb(0x986255)
+            pupil = c == Self.redPanda ? Self.rgb(0x22141a) : Self.rgb(0x29212c)
+            shadeLo = c == Self.redPanda ? Self.rgb(0x632536) : Self.rgb(0xcf998f)
+            velvetLoK = c == Self.redPanda ? 0.24 : 0.39
+            velvetHiK = c == Self.redPanda ? 0.18 : 0.29
+        }
+
+        eyeSize = (c == Self.redPanda ? 5.05 : 5.53) + 0.28 * p.spark
         eyeRSq = eyeSize * eyeSize
         invEyeR = 1.0 / eyeSize
         eyeOpen = Ease.limit(p.open * (1.0 - 1.15 * p.happy))
         let pVal = Ease.bound(p.pupil, -0.6, 1.0)
-        let pr = eyeSize - 1.54 + 0.64 * pVal
+        let pr = eyeSize - (c == Self.redPanda ? 0.98 : 1.54) + 0.64 * pVal
         pupilRSq = pr * pr
         let narrow = 1.0 + 0.22 * max(0.0, -pVal)
         uNarrowSq = narrow * narrow
@@ -117,7 +129,7 @@ extension Cat {
         irisX = Ease.bound(p.gazeX, -1.0, 1.0) * 0.88
         irisY = Ease.bound(p.gazeY, -1.0, 1.0) * 0.77
         let turn = irisX * 0.055
-        let eyeY = 1.95 + irisY * 0.61
+        let eyeY = (c == Self.redPanda ? 1.06 : 1.95) + irisY * 0.61
         let hVal = sqrt(1.0 - eyeY * eyeY / 256.0)
         leftEye = V(20.8 * hVal * sin(0.485 + turn), eyeY, 17.2 * hVal * cos(0.485 + turn))
         rightEye = V(20.8 * hVal * sin(turn - 0.485), eyeY, 17.2 * hVal * cos(turn - 0.485))
@@ -133,6 +145,7 @@ extension Cat {
         yarnSa = sin(yang)
         invYarnR = 1.0 / max(1.0, yarnRadius)
 
+        if isPlume { return }
         let segCount = Double(Self.segments)
         for j in 0...Self.segments {
             if c == 0 || c == 2 || c == Self.blue {
@@ -225,6 +238,7 @@ extension Cat {
 
         let u = (rx * bodyFwd.x + ry * bodyFwd.y + rz * bodyFwd.z) * invLen
         let high = rx * brow.x + ry * brow.y + rz * brow.z
+        if isPlume { return plumeBody(u, high) }
 
         if coat == Self.siamese {
             let saddle = Ease.ramp(high, -6.0, 16.0) * Ease.ramp(u, 1.2, -0.3)
@@ -300,7 +314,9 @@ extension Cat {
 
     func pigment(_ qx: Double, _ qy: Double, _ qz: Double, _ id: Int, _ shade: Double) -> UInt32 {
         if id == Self.trunkPart { return velvet(trunkCoat(qx, qy, qz), shade) }
-        if id >= Self.tailPart { return velvet(tailBase[id - Self.tailPart], shade) }
+        if id >= Self.tailPart {
+            return isPlume ? brushCoat(qx, qy, qz, id - Self.tailPart, shade) : velvet(tailBase[id - Self.tailPart], shade)
+        }
         if id == Self.skullPart {
             let dx = qx - head.x
             let dy = qy - head.y
@@ -311,6 +327,7 @@ extension Cat {
             return mask(tx, ty, tz, shade)
         }
         if id == Self.earPart {
+            if isPlume { return earCoat(qx, qy, qz, shade) }
             let dx = qx - head.x
             let dy = qy - head.y
             let dz = qz - head.z
@@ -344,7 +361,13 @@ extension Cat {
         let mSq = mdx * mdx + mdy * mdy + mdz * mdz
         let rootBlend = mSq >= 225.0 ? 0.0 : (mSq <= 25.0 ? 1.0 : Ease.ramp(sqrt(mSq), 15.0, 5.0))
 
-        if coat == Self.siamese {
+        if coat == Self.redPanda {
+            lcol = rootBlend > 0 ? Self.blend(Self.espresso, trunkCoat(qx, qy, qz), rootBlend * 0.76) : Self.espresso
+        } else if coat == Self.cameo {
+            let above = (qx - pw.x) * body.up.x + (qy - pw.y) * body.up.y + (qz - pw.z) * body.up.z
+            let legFur = Self.blend(Self.pearl, Self.rgb(0xffd6bd), Ease.window(above, 2.0, 13.0, 15.0, 26.0))
+            lcol = rootBlend > 0 ? Self.blend(legFur, trunkCoat(qx, qy, qz), rootBlend) : legFur
+        } else if coat == Self.siamese {
             let pdx = qx - pw.x, pdy = qy - pw.y, pdz = qz - pw.z
             let along = sqrt(pdx * pdx + pdy * pdy + pdz * pdz)
             let wgt = Ease.ramp(along, leg < 2 ? 16.5 : 18.8, 7.0)
@@ -403,6 +426,7 @@ extension Cat {
                     let toeR = (lx + 2.76) * (lx + 2.76) * (1.0 / 1.22) + (lz - 2.54) * (lz - 2.54) * (1.0 / 1.34)
                     if mainPad < 1.0 || toeC < 1.0 || toeL < 1.0 || toeR < 1.0 {
                         var pad: UInt32 =
+                            coat == Self.redPanda ? Self.rgb(0xbd7871) :
                             coat == 0 ? Self.rgb(0x664e5f) :
                             coat == Self.siamese ? Self.rgb(0x7c4e53) :
                             coat == Self.blue ? Self.rgb(0x565466) :
@@ -422,6 +446,8 @@ extension Cat {
 
     func markings(_ tx: Double, _ ty: Double, _ tz: Double) -> UInt32 {
         let x = abs(tx)
+        if coat == Self.redPanda { return pandaFace(x, ty, tz) }
+        if coat == Self.cameo { return cameoFace(x, ty, tz) }
         if coat == Self.siamese {
             if tz <= 1.0 { return fur }
             let eye = (x - 7.3) * (x - 7.3) * (1.0 / 110.0) + (ty + 0.25) * (ty + 0.25) * (1.0 / 84.0)
@@ -550,8 +576,8 @@ extension Cat {
                     return lid
                 }
                 if eyeOpen > 0.12 && d < eyeRSq && abs(v - seamY) < aperture {
-                    // Subtle dark natural eyeliner rim on Golden & Silver Shaded!
-                    if (coat == Self.golden || coat == Self.silver) && d > eyeRSq * 0.80 {
+                    // A fine rim separates pale irises from the light fur.
+                    if (coat == Self.golden || coat == Self.silver || coat == Self.cameo) && d > eyeRSq * 0.80 {
                         return Self.rgb(0x2c2832)
                     }
                     let x = u - irisX
@@ -565,6 +591,12 @@ extension Cat {
                     }
                     return pupil
                 }
+            }
+        }
+        if coat == Self.redPanda && ax < 3.2 && ty < -0.6 && ty > -4.4 {
+            let dy = ty + 2.5
+            if tx * tx * 0.134 + dy * dy * 0.40 - 0.21 * dy < 1.0 {
+                return dy > 0.42 && abs(tx + 0.9) < 0.72 ? Self.rgb(0x7b5c52) : Self.espresso
             }
         }
         if p.mouth > 0.08 && ax < 6.0 && ty < -2.0 {
@@ -584,11 +616,11 @@ extension Cat {
             }
         }
         if ax < 3.5 && ty < -1.5 && ty > -6.7 {
-            if ty > -3.95 && ty < -1.96 && ax < (ty + 4.08) * 0.94 && ax < 1.65 {
+            if coat != Self.redPanda && ty > -3.95 && ty < -1.96 && ax < (ty + 4.08) * 0.94 && ax < 1.65 {
                 return (coat == 0 || coat == Self.siamese) ? Self.rgb(0xfca6a1) :
                     (coat == Self.cow || coat == Self.ragdoll) ? Self.rgb(0xf29098) :
                     coat == Self.blue ? Self.rgb(0x434857) :
-                    (coat == Self.golden || coat == Self.silver) ? Self.rgb(0xd8706e) : Self.rgb(0xae625f)
+                    (coat == Self.golden || coat == Self.silver || coat == Self.cameo) ? Self.rgb(0xd8706e) : Self.rgb(0xae625f)
             }
             if p.mouth < 0.13 && abs(ty + 4.1 + p.smile * 0.58 - 0.44 * (ax - 1.5) * (ax - 1.5)) < 0.48 && ax < 2.94 {
                 return (coat == 0 || coat == Self.siamese) ? Self.rgb(0xf7b6a4) :

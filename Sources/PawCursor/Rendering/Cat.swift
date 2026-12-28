@@ -101,6 +101,11 @@ final class Cat {
 
     var tailBase = [UInt32](repeating: 0, count: segments + 1)
     var legSole = [Double](repeating: 0, count: 4)
+    // CompanionCoats.cs state (red panda & Cameo Maine Coon)
+    var earOrigin = [V](repeating: .zero, count: 2)
+    var tailTangent = [V](repeating: .zero, count: segments + 1)
+    var earBasis = [Axes](repeating: Axes(), count: 2)
+    var plumeRadius = [Double](repeating: 0, count: segments + 1)
 
     // Volumetric rasterizer buffers (Surface.cs)
     let w: Int
@@ -227,7 +232,9 @@ final class Cat {
         for i in 0..<4 {
             solveLeg(i, flat)
         }
+        if isPlume { brushProfile() }
         solveTail(flat)
+        if isPlume { brushFrame() }
     }
 
     func solveLeg(_ i: Int, _ flat: V) {
@@ -317,8 +324,11 @@ final class Cat {
     func solveTail(_ flat: V) {
         // Parallel-transport a small local frame along the tail. This lets the
         // tip curl independently while the root is carried along by the hips.
-        let heading = p.tailSide
-        let rise = p.tailRise
+        var rise = p.tailRise
+        // A heavy brush takes a wider, lower arc than a short-haired tail.
+        let weight = isPlume ? Ease.ramp(rise, 0.1, 0.8) * (1.0 - p.tuck) * (coat == Self.redPanda ? 1.0 : 0.52) : 0.0
+        rise -= 0.35 * weight
+        let heading = p.tailSide + 0.26 * weight
         let course = across * sin(heading) - flat * cos(heading)
         var right = across * cos(heading) + flat * sin(heading)
         var aim = course * cos(rise) + V.Y * sin(rise)
@@ -326,7 +336,7 @@ final class Cat {
 
         let root = p.hips - flat * (3.0 + 7.0 * stand) - forward * (9.0 + stand) + back * (3.0 * (1.0 - stand))
         var point = place(root)
-        let floorY = 4.55 + p.offset.y
+        let floorY = (isPlume ? plumeRadius[0] : 4.55) + p.offset.y
         let altitude = point.dot(Axes.camera.up)
         let floorWeight = p.ground * (1.0 - p.tuck)
         point += Axes.camera.up * (floorWeight * max(0.0, floorY - altitude))
@@ -338,13 +348,13 @@ final class Cat {
 
         for j in 1...Self.segments {
             let u = (Double(j) - 0.5) / segCount
-            let upRate = p.bend / segCount
+            let upRate = p.bend * (1.0 - 0.33 * weight) / segCount
             let turn = (p.hook + 3.5 * p.ripple * cos(p.wave - u * 3.6) + p.tiltTip * u * u * 3.0) / segCount
             var next = (aim + up * upRate + right * turn).unit(aim)
             var move = body.transform(V.mix(aim, next, 1.55).unit(aim))
             let v = move.dot(Axes.camera.up)
             let height = point.dot(Axes.camera.up)
-            let minY = p.offset.y + 4.55 - 2.75 * pow(u, 0.9)
+            let minY = p.offset.y + (isPlume ? plumeRadius[j] : 4.55 - 2.75 * pow(u, 0.9))
 
             if p.ground > 0 && height + v * step < minY {
                 // Glide along the floor without shortening or kinking the tail.
@@ -453,6 +463,10 @@ final class Cat {
         let s = Double(sign)
         let fold = (sign == 1) ? p.earL : p.earR
         let outwards = (sign == 1) ? p.spreadL : p.spreadR
+        if isPlume {
+            companionEars(sign, fold, outwards)
+            return
+        }
         let size = headSize * 0.965
         for n in 0...20 {
             let u = Double(n) / 20.0
@@ -471,9 +485,10 @@ final class Cat {
     func build() {
         let segCount = Double(Self.segments)
         for i in 0...Self.segments {
-            round(tail[i], 4.55 - 2.72 * pow(Double(i) / segCount, 0.9), Self.tailPart + i)
+            round(tail[i], isPlume ? plumeRadius[i] : 4.55 - 2.72 * pow(Double(i) / segCount, 0.9), Self.tailPart + i)
         }
         drawSpine()
+        if coat == Self.cameo { ruff() }
         for leg in 0..<4 {
             drawLeg(leg)
         }
@@ -503,6 +518,10 @@ final class Cat {
 
         let skull = Posture.skullRadii * headSize
         oval(head, face, skull.x, skull.y, skull.z, Self.skullPart)
+        if isPlume {
+            faceFluff(-1)
+            faceFluff(1)
+        }
         drawEars(-1)
         drawEars(1)
 

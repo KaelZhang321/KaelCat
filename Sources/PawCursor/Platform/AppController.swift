@@ -7,14 +7,15 @@ import UniformTypeIdentifiers
 final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static let coats = [
         "黑猫", "橘猫", "白猫 · 灰心", "三花", "美短 · 银虎斑", "狸花",
-        "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层"
+        "暹罗猫", "奶牛猫", "布偶猫", "英短蓝猫", "金渐层", "银渐层",
+        "小熊猫", "凯米尔色缅因"
     ]
     private static let actions = [
         "idle", "walk", "run", "pawLeft", "pawRight", "pawBoth", "stretch",
         "loading", "roll", "meow", "purr360", "spinFall", "sit", "lieDown", "sleep", "wake"
     ]
     private static let levels = [0, 15, 35, 65, 100]
-    private static let testFrames = 512 + 24 * coats.count // 800 frames
+    private static let testFrames = 512 + 24 * coats.count // 848 frames
 
     private struct FrameSample {
         var pointer: CGPoint = .zero
@@ -488,7 +489,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         studio.onPreviewSound = { [weak self] cat, id in
             guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
-            self.effects.step(cat.state, self.elapsed(), id == 1, cat.hit, cat.voice, cat.motionCue)
+            self.effects.step(cat.state, self.elapsed(), Cat.usesChirp(id), cat.hit, cat.voice, cat.motionCue)
         }
         studio.onFigureSound = { [weak self] cue in
             guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
@@ -995,7 +996,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pose = renderCat(typingAdjusted(liveInput, dt: liveInput.dt))
         if paused || !ready { return }
 
-        effects.step(pose.state, liveInput.time, coat == 1, pose.hit, pose.voice, pose.motionCue)
+        effects.step(pose.state, liveInput.time, Cat.usesChirp(coat), pose.hit, pose.voice, pose.motionCue)
 
         let laserActive = !paused && cursorToy == CursorToys.laser && laserTrail
         laserOverlay?.step(
@@ -1196,7 +1197,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 throw MotionChecks.CheckError(message: "Embedded artwork Parts.bin / Shelf.png missing or checksum mismatch")
             }
 
-            // 2. Run 800-frame DesktopCat live simulation (12 coats, 16 actions, 3 timed paw hits, yarn, queued voice, 11 WAVs)
+            // 2. Run 848-frame DesktopCat live simulation (14 coats, 16 actions, 3 timed paw hits, yarn, queued voice, 11 WAVs)
             let app = AppController(testMode: true)
             app.area = CGRect(x: 0, y: 0, width: 1920, height: 1080)
             app.dpi = 1.0
@@ -1235,7 +1236,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
 
                 let pose = app.renderCat(input)
-                app.effects.step(pose.state, input.time, app.coat == 1, pose.hit, pose.voice, pose.motionCue)
+                app.effects.step(pose.state, input.time, Cat.usesChirp(app.coat), pose.hit, pose.voice, pose.motionCue)
 
                 let expected = frameIdx == 69 ? 1 : (frameIdx == 88 ? 2 : (frameIdx == 110 ? 3 : 0))
                 if frameIdx >= 65 && frameIdx < 126 && pose.hit != expected {
@@ -1277,10 +1278,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // 3. MotionChecks (30 / 60 / 120 Hz)
             try MotionChecks.verify()
 
-            // 4. FusionChecks (51 gallery choices, legacy import, 5-ball wave, 3 duet rehearsals)
+            // 4. FusionChecks (53 gallery choices, legacy import, 5-ball wave, 3 duet rehearsals)
             try FusionChecks.verify()
 
-            // 5. Locale integrity (5 languages, 12 coats, 12 actions)
+            // 5. Locale integrity (5 languages, 14 coats, 12 actions)
             try AppLocale.verifyAll(coatCount: coats.count, actionCount: 12)
 
             // 6. CursorToys procedural rendering (6 toys)
@@ -1494,8 +1495,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Pocket.Shelf.release()
 
             let ms = Int(((CFAbsoluteTimeGetCurrent() - t0) * 1000.0).rounded())
-            print("PASS: 51 gallery choices, legacy import, independent preferences, five-ball wave and companion cues, 3 duet rehearsals at 30/60/120 Hz")
-            print("PASS: 800 frames / 12 coats / 16 actions / 3 timed paw hits / 11 embedded cues")
+            print("PASS: 53 gallery choices, legacy import, independent preferences, five-ball wave and companion cues, 3 duet rehearsals at 30/60/120 Hz")
+            print("PASS: 848 frames / 14 coats / 16 actions / 3 timed paw hits / 11 embedded cues")
             print("PASS: live motion at 30, 60 and 120 Hz / short and long chases, turns, wake-up, busy cursor, 12 Studio actions and their sounds, triple swat, mute, gesture switching, pet, 17-click burst, roll and paw placement")
             print("PASS: 6 procedural CursorToys + 5-locale StudioWindow snapshots (light/dark, 1.0x-2.0x DPI) in \(ms) ms")
             print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")

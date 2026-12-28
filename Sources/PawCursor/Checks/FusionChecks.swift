@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 
-// Exact 1:1 port of FusionChecks.cs — deterministic checks for 51 gallery choices,
+// Exact 1:1 port of FusionChecks.cs — deterministic checks for 53 gallery choices,
 // preferences migration, five-ball wave, companion foley cues, and 3 duet rehearsals at 30/60/120 Hz.
 enum FusionChecks {
     struct CheckError: Error, CustomStringConvertible {
@@ -15,7 +15,7 @@ enum FusionChecks {
 
     static func gallery() -> [Partner] {
         var all: [Partner] = []
-        for id in 0..<12 { all.append(Partner.make(0, id)) }
+        for id in 0..<Partner.catCount { all.append(Partner.make(0, id)) }
         for i in 0..<23 { all.append(Partner.make(1, Pocket.Shelf.idAt(balls: false, position: i))) }
         for i in 0..<16 { all.append(Partner.make(2, Pocket.Shelf.idAt(balls: true, position: i))) }
         return all
@@ -23,7 +23,11 @@ enum FusionChecks {
 
     static func verify() throws {
         let list = gallery()
-        try check(list.count == 51, "gallery size")
+        try check(list.count == 53, "gallery size")
+        try check(
+            Partner.make(0, Cat.redPanda).isValid && Partner.make(0, Cat.cameo).isValid && !Partner.make(0, Cat.coatCount).isValid,
+            "companion range"
+        )
         let db = Roster()
         let copy = Roster()
         var unique = Set<String>()

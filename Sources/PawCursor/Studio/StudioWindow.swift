@@ -88,8 +88,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var warning = ARGBColor.white
 
     // Cached portrait assets
-    var heads: [CGImage?] = Array(repeating: nil, count: 12)
-    var headBuffers: [PixelBuffer?] = Array(repeating: nil, count: 12)
+    var heads: [CGImage?] = Array(repeating: nil, count: Cat.coatCount)
+    var headBuffers: [PixelBuffer?] = Array(repeating: nil, count: Cat.coatCount)
     var recording: Bool = false
 
     // Simulation & UI state
@@ -520,6 +520,10 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         stageReset = false
     }
 
+    func petAction(_ key: Int) -> String {
+        return key == 3 && selection.id == Cat.redPanda ? words.chirp : loc.studioActions[key]
+    }
+
     func badge(_ name: String, _ seconds: Double) {
         currentActionLabel = name
         actionEnd = now + seconds
@@ -528,7 +532,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
     func doCat(_ i: Int) {
         queuedPreviewDemo = i == 12 ? "swats3" : Self.actionKeys[i]
-        let label = i == 12 ? loc.quickChips[2] : loc.studioActions[i]
+        let label = i == 12 ? loc.quickChips[2] : petAction(i)
         let dur: Double = i == 10 ? 4.1 : ((i == 0 || i == 1 || (i >= 8 && i < 12)) ? 2.55 : 1.2)
         badge(label, dur)
     }
@@ -744,8 +748,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             // Left (123), Right (124), Down (125), Up (126)
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
                 if family == 3 { return true }
-                let columns = family == 2 ? 5 : 4
-                let total = family == 0 ? 12 : (family == 1 ? 23 : 16)
+                let columns = family == 1 ? 4 : 5
+                let total = family == 0 ? Cat.coatCount : (family == 1 ? 23 : 16)
                 let offset: Int
                 switch keyCode {
                 case 123: offset = -1
@@ -754,7 +758,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
                 default: offset = columns
                 }
                 let currentIndex = family == 0 ? selection.id : Pocket.Shelf.indexOf(selection.id)
-                let next = (currentIndex + total + offset) % total
+                var next = (currentIndex + total + offset) % total
+                if family == 0 && (keyCode == 125 || keyCode == 126) {
+                    let rows = (total + columns - 1) / columns
+                    let row = (currentIndex / columns + rows + (keyCode == 126 ? -1 : 1)) % rows
+                    next = min(total - 1, row * columns + currentIndex % columns)
+                }
                 chooseId(family == 0 ? next : Pocket.Shelf.idAt(balls: family == 2, position: next))
                 return true
             }
@@ -795,7 +804,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "role":
             chooseId(idx)
         case "random":
-            chooseId((selection.id + Int.random(in: 1...11)) % 12)
+            chooseId((selection.id + Int.random(in: 1..<Cat.coatCount)) % Cat.coatCount)
         case "size":
             drafts[family].size = idx
             resetStage()
