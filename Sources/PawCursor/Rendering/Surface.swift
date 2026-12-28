@@ -381,6 +381,37 @@ extension Cat {
 
     // Direct zero-copy desktop path: renders soft shadow + supersampled 3D surface directly
     // into destination premultiplied BGRA32 PixelBuffer with zero CoreGraphics overhead on normal frames!
+    /// Matches upstream AnimalBook.Portrait(id): species sit expression + fitted square crop.
+    static func portraitBuffer(_ id: Int, angle: Double = -0.58) -> PixelBuffer? {
+        let src = PixelBuffer(width: 344, height: 344)
+        var pose = Moves.sit(0.38, false)
+        if let spec = AnimalBook.get(id) {
+            SpeciesMotion.expression(spec, &pose, state: "sit", t: 0.38, jump: 0)
+        }
+        pose.yaw = angle
+        src.clear()
+        Cat(density: 2).drawDirect(dest: src, drawX: 164, drawY: 259, unit: 2, coat: id, posture: pose, time: 0.38)
+        var x0 = src.width, y0 = src.height, x1 = 0, y1 = 0
+        for j in 0..<src.height {
+            for i in 0..<src.width where (src.pixels[j * src.width + i] >> 24) > 45 {
+                x0 = min(x0, i); y0 = min(y0, j); x1 = max(x1, i); y1 = max(y1, j)
+            }
+        }
+        if x1 < x0 || y1 < y0 { return nil }
+        let side = max(x1 - x0, y1 - y0) + 28
+        let left = (x0 + x1 - side) / 2, top = (y0 + y1 - side) / 2
+        let out = PixelBuffer(width: side, height: side)
+        for j in 0..<side {
+            for i in 0..<side {
+                let sx = i + left, sy = j + top
+                if sx >= 0 && sy >= 0 && sx < src.width && sy < src.height {
+                    out.pixels[j * side + i] = src.pixels[sy * src.width + sx]
+                }
+            }
+        }
+        return out
+    }
+
     func drawDirect(dest: PixelBuffer, drawX: Float, drawY: Float, unit: Float, coat id: Int, posture pose: Posture, time clock: Double) {
         p = pose
         coat = id

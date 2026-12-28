@@ -1628,33 +1628,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // Optional developer export of companion gallery portraits (catN.png)
             if let dir = ProcessInfo.processInfo.environment["PAWCURSOR_PORTRAIT_DIR"], !dir.isEmpty {
                 try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-                let model = Cat(density: 2)
+                let rdir = ProcessInfo.processInfo.environment["PAWCURSOR_RESOURCE_DIR"] ?? ""
+                if !rdir.isEmpty { try? FileManager.default.createDirectory(atPath: rdir, withIntermediateDirectories: true) }
                 for id in AnimalBook.galleryIds {
-                    let src = PixelBuffer(width: 344, height: 344)
-                    var pose = Moves.sit(0.38, false)
-                    pose.yaw = -0.58
-                    src.clear()
-                    model.drawDirect(dest: src, drawX: 164, drawY: 259, unit: 2, coat: id, posture: pose, time: 0.38)
-                    var x0 = src.width, y0 = src.height, x1 = 0, y1 = 0
-                    for j in 0..<src.height {
-                        for i in 0..<src.width where (src.pixels[j * src.width + i] >> 24) > 45 {
-                            x0 = min(x0, i); y0 = min(y0, j); x1 = max(x1, i); y1 = max(y1, j)
-                        }
-                    }
-                    if x1 < x0 || y1 < y0 { continue }
-                    let side = max(x1 - x0, y1 - y0) + 28
-                    let left = (x0 + x1 - side) / 2, top = (y0 + y1 - side) / 2
-                    let out = PixelBuffer(width: side, height: side)
-                    for j in 0..<side {
-                        for i in 0..<side {
-                            let sx = i + left, sy = j + top
-                            if sx >= 0 && sy >= 0 && sx < src.width && sy < src.height {
-                                out.pixels[j * side + i] = src.pixels[sy * src.width + sx]
-                            }
-                        }
-                    }
-                    if let cg = out.makeCGImage(), let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    if let out = Cat.portraitBuffer(id), let cg = out.makeCGImage(),
+                       let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
                         try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("cat\(id).png"))
+                        if id >= AnimalBook.first && !rdir.isEmpty {
+                            try? png.write(to: URL(fileURLWithPath: rdir).appendingPathComponent("cat\(id).png"))
+                        }
                     }
                 }
             }

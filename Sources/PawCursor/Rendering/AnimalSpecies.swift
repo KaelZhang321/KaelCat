@@ -552,26 +552,6 @@ extension Cat {
         if opening > 0.12 {
             oval(jaw + mandible.nose * (len * 0.52) + mandible.up * 1.67, mandible, width * 0.62, opening, len * 0.51, Self.tonguePart)
         }
-        // Eyes
-        let opened = Ease.limit(p.open * (1 - 0.94 * p.happy))
-        for n in [-1, 1] {
-            let fn = Double(n)
-            let eye = head + face.project(fn * (parrot ? 10.6 : 11.2) * headSize, 1.9 * headSize, 11.6 * headSize)
-            let f = face.turn(fn * 0.30, -0.08, 0)
-            let r = (parrot ? 4.2 : 3.5) * headSize
-            if opened < 0.14 {
-                for j in 0...8 {
-                    let t = Double(j) / 4.0 - 1
-                    round(eye + f.project(t * r * 0.85, 0.55 - 1.1 * t * t, 1.05), 0.56, Self.wBlack)
-                }
-            } else {
-                oval(eye, f, r * 1.15, r * 1.26 * opened, 1.5, Self.skullPart)
-                oval(eye + f.nose * 0.5, f, r, r * 1.08 * opened, 2.0, Self.wEye)
-                let px = 0.78 * irisX - 0.22 * fn, py = 0.68 * irisY * opened
-                oval(eye + f.project(px, py, 2.15), f, 0.62 * r, 0.72 * r * opened, 0.9, Self.wBlack)
-                if opened > 0.5 { round(eye + f.project(px - 0.9, py + 1.2 * opened, 2.9), 0.9, Self.wLight) }
-            }
-        }
     }
 
     func perchMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 {
@@ -733,26 +713,6 @@ extension Cat {
         }
         oval(head + face.project(0, -2.99, 18.41) * headSize, face, 8.31 * headSize, 2.09 * headSize, 7.89 * headSize, Self.beakPart)
         oval(head + face.project(0, -2.86, 15.48) * headSize, face, 5.18 * headSize, 3.25 * headSize, 4.86 * headSize, Self.beakPart)
-        // Eyes are drawn over the bill base.
-        let opened = Ease.limit(p.open * (1 - 0.94 * p.happy))
-        for n in [-1, 1] {
-            let fn = Double(n)
-            let eye = head + face.project(fn * 9.86, 1.94, 13.45) * headSize
-            let f = face.turn(fn * 0.36, -0.08, 0)
-            if opened < 0.14 {
-                for j in 0...8 {
-                    let t = Double(j) / 4.0 - 1
-                    round(eye + f.project(t * 2.5, 0.55 - 1.1 * t * t, 1.1), 0.56, Self.wBlack)
-                }
-            } else {
-                let size = 3.55 * headSize
-                oval(eye, f, size * 1.15, size * 1.26 * opened, 1.5, Self.skullPart)
-                oval(eye + f.nose * 0.5, f, size, size * 1.08 * opened, 2.0, Self.wEye)
-                let px = 0.78 * irisX - 0.22 * fn, py = 0.68 * irisY * opened
-                oval(eye + f.project(px, py, 2.15), f, 0.62 * size, 0.72 * size * opened, 0.9, Self.wBlack)
-                if opened > 0.5 { round(eye + f.project(px - 0.9, py + 1.2 * opened, 2.9), 0.9, Self.wLight) }
-            }
-        }
     }
 
     func duckMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 {

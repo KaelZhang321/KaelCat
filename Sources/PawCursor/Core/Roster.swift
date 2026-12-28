@@ -49,7 +49,10 @@ struct Partner: Equatable, Hashable {
     var isDuo: Bool { kind == Partner.pair }
     var artId: Int { isFigure ? id : Partner.classic }
     var coat: Int { kind == Partner.cat ? id : 6 }
-    var catScale: Double { size == 0 ? 0.70 : (size == 1 ? 1.16 : 1.54) }
+    var catScale: Double {
+        let s: Double = size == 0 ? 0.70 : (size == 1 ? 1.16 : 1.54)
+        return kind == Partner.cat ? s * AnimalBook.scale(id) : s
+    }
     var dollScale: Double { size == 0 ? 0.78 : (size == 1 ? 1.1 : 1.52) }
 
     static func make(_ kind: Int, _ id: Int) -> Partner {

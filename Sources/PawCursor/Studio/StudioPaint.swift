@@ -76,10 +76,15 @@ extension StudioWindow {
     func portrait(_ g: CGContext, _ coat: Int, _ box: CGRect) {
         guard coat >= 0 && coat < heads.count else { return }
         if heads[coat] == nil {
-            let url = ResourceLoader.assetURL("cat\(coat).png")
-            if let buf = PixelBuffer.fromPNG(url: url) {
+            if coat > Cat.cameo, let buf = Cat.portraitBuffer(coat) {
                 headBuffers[coat] = buf
                 heads[coat] = buf.makeCGImage()
+            } else {
+                let url = ResourceLoader.assetURL("cat\(coat).png")
+                if let buf = PixelBuffer.fromPNG(url: url) {
+                    headBuffers[coat] = buf
+                    heads[coat] = buf.makeCGImage()
+                }
             }
         }
         if let img = heads[coat] {
@@ -247,7 +252,8 @@ extension StudioWindow {
     }
 
     var kittenZoom: CGFloat {
-        selection.size == 0 ? 1.16 : (selection.size == 1 ? 1.38 : 1.56)
+        let s: CGFloat = selection.size == 0 ? 1.16 : (selection.size == 1 ? 1.38 : 1.56)
+        return family == 0 ? s * CGFloat(AnimalBook.scale(selection.id)) : s
     }
 
     func paintActors(_ g: CGContext) {

@@ -225,9 +225,36 @@ enum StudioAndMotionChecks {
         _ = chosenCount
     }
 
+    private static func verifyAppearanceAlignment() throws {
+        // Species scale must be part of Partner.catScale (upstream Partner.CatScale).
+        for id in [16, 34, 50, 63, 72, 75, 80, 82, 85, 87] {
+            guard let spec = AnimalBook.get(id) else {
+                throw MotionChecks.CheckError(message: "Expected non-cat species at id \(id)")
+            }
+            let small = Partner(kind: Partner.cat, id: id, size: 0, spot: -1, pin: .zero)
+            let medium = Partner.make(Partner.cat, id)
+            if abs(medium.catScale - 1.16 * AnimalBook.scale(id)) > 1e-9
+                || abs(small.catScale - 0.70 * AnimalBook.scale(id)) > 1e-9 {
+                throw MotionChecks.CheckError(message: "catScale missing species scale for \(spec.kind)")
+            }
+            if id == 85 && abs(AnimalBook.scale(id) - 0.8) > 1e-9 {
+                throw MotionChecks.CheckError(message: "Sparrow scale expected 0.8, got \(AnimalBook.scale(id))")
+            }
+        }
+        // Species portraits must render non-empty square buffers via the shared helper.
+        for id in [16, 63, 69, 72, 75, 80, 82, 87] {
+            guard let buf = Cat.portraitBuffer(id), buf.width == buf.height, buf.width > 40 else {
+                throw MotionChecks.CheckError(message: "portraitBuffer failed for id \(id)")
+            }
+        }
+    }
+
     static func verify() throws {
         try verifySpeciesMotion()
         print("PASS: species motion parity sweep (all gallery animals, 16+ actions, swipes, PandaMotion)")
+        fflush(stdout)
+        try verifyAppearanceAlignment()
+        print("PASS: animal appearance alignment (species scale in catScale + portrait buffers)")
         fflush(stdout)
         try verifyStudioCrashPaths()
         print("PASS: Studio mode/tab/page switching stress (60,000 random ops + family/page-next sequences, zero crashes)")
