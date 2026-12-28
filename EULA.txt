@@ -1,0 +1,49 @@
+KaelCat 最终用户商业授权许可协议（End-User License Agreement）
+版本：1.3    生效日期：2026 年 12 月
+
+【重要提示】
+KaelCat 是一款基于开源项目二次开发并包含大量原创功能的商业软件。本软件采用“开源部分按 MIT 许可 + 原创新增部分按本商业 EULA 授权”的双轨模式：
+  • 上游开源部分：源自 miniongk/PawCursor（v2.3.0 标签，MIT License）的代码及随附基础资源，继续完整适用随本软件附带的《LICENSE》与《NOTICE.txt》。本 EULA 不修改、限制或收回您对上述 MIT 代码在 MIT 许可证条款下已享有的任何权利。
+  • KaelCat 原创新增部分：由 KaelCat 项目贡献者独立开发的功能代码、界面交互设计、文案与软件品牌，受中华人民共和国著作权法及本协议保护。购买本软件即表示您同意遵守本协议中适用于原创新增部分与软件品牌的条款。
+
+一、授权授予
+1. 在按约支付相应版本许可费用后，我们授予您一项非独占的、不可转让的、不可转授权的个人使用许可，用于在授权数量的设备（默认每份个人授权可安装于您本人拥有或支配的最多 3 台 Mac 设备；企业批量授权以订单约定为准）上安装和运行 KaelCat 可执行程序。
+2. 本许可允许您将软件用于个人学习、办公及商业工作环境，但不代表版权或商标所有权转移给您。
+
+二、适用本 EULA 的原创部分范围
+包括但不限于以下原创功能模块及其界面与交互表达（不含其中单独标注为 MIT 的上游原代码片段）：
+  • 重力毛线球摆锤与随机扑球互动逻辑、2.5D 球体渲染与参数化大小适配；
+  • 打字陪伴模式下基于输入监控的上浮避让与玩耍策略、智能空间避让与自定义距离档位；
+  • 鼠标转圈停止触发晕倒、傲娇嘴硬互动反馈、轻量心情模型与久坐/喝水健康提醒；
+  • 自定义回车分隔语录组件、薪资计算器与整点收入播报、每日单词抽取与中英朗读模块；
+  • KaelCat Studio 新版界面布局、视觉皮肤、中文文案编排及 KaelCat 名称、图标组合等品牌标识。
+
+三、使用限制（针对本软件整体商业发行版与品牌）
+1. 未经书面许可，您不得将您购买的 KaelCat 商业安装包（DMG/ZIP）整体复制、公开上传分享、出租、转售或捆绑销售给未获授权的第三方。
+2. 您不得移除或篡改本软件二进制中的商业授权标识、后续版本加入的授权校验机制，或为他人提供绕过授权校验的破解补丁。
+3. 您不得在与本软件相同或相近用途的商品或服务上，使用“KaelCat”名称、官方图标组合或足以引人误认官方来源的品牌标识发布您编译的衍生版本（上游 MIT 代码本身可按其许可自由使用，但请使用您自己的软件名称，避免品牌混淆）。
+4. 法律强制允许范围内的反向工程权利不受本条不当限制；但在法律允许的最大范围内，您不得仅为复制上述 KaelCat 原创专有模块用于竞争性产品之目的而进行反编译或反汇编。
+
+四、上游 MIT 许可与商标边界说明
+1. 对本软件中属于上游 MIT 代码的部分（详见《LICENSE》与《NOTICE.txt》），您始终可以依据 MIT 许可证自由使用、修改、合并、再发布和销售，但必须继续保留其中的 MIT 版权声明与许可声明全文。
+2. MIT 许可证仅授予代码与相关素材的著作权许可，不授予任何商标权。我们对“KaelCat”品牌标识、官方图标及官方分发渠道保留权利。
+
+五、售后服务、更新与退款
+1. 标准授权包含当前主版本（1.x）内的免费功能更新与问题修复；跨大版本升级（如未来 2.0）的优惠政策以购买页面公示为准。
+2. 数字商品具有可复制性，建议您在购买前通过官方公开页面与试用说明充分了解功能；如遇软件在您环境内无法运行的质量问题，可联系购买渠道客服协助排查或按渠道规则处理退款。
+3. 问题反馈与官方说明：https://github.com/KaelZhang321/KaelCat
+
+六、免责声明与责任限制
+1. 本软件按“现状”提供。在适用法律允许的最大范围内，我们不对软件完全适合某一特定商业目的作默示担保；在法律禁止排除默示担保的司法辖区，相关担保期限以法定最短必要期限为限。
+2. 在法律允许范围内，因本软件引起的任何直接财产损失的累计赔偿责任，不超过您为获取该份软件授权实际支付的金额。本条款不排除或限制因故意或重大过失造成人身损害或法律禁止限制的责任。
+
+七、协议语言与其他
+本协议提供简体中文文本；如后续提供英文译本且中英文表述不一致，面向中国大陆地区用户以简体中文版本为准。本协议任何条款被认定无效不影响其余条款的效力。
+
+---
+
+KaelCat End-User License Agreement (English Summary)
+1. Dual-track licensing: Upstream code derived from miniongk/PawCursor (v2.3.0 tag) remains governed by the accompanying MIT LICENSE and NOTICE.txt; nothing in this EULA restricts your rights under MIT for those upstream portions.
+2. Proprietary additions: KaelCat's original features (gravity yarn play, typing-companion clearance behavior, mood/care tools, quips, salary calculator & hourly announcements, daily vocabulary speech, Studio layout and branding) are licensed to the purchaser for non-exclusive, non-transferable use on up to 3 personal Mac devices per individual license (unless an enterprise order specifies otherwise).
+3. Restrictions: Do not publicly redistribute, resell or share the commercial KaelCat DMG/ZIP builds, bypass license checks, or publish derivative builds under the confusingly similar "KaelCat" brand name or official logo. You may always reuse MIT-licensed upstream portions under MIT terms under your own brand.
+4. Warranty & liability: Provided "as is". To the maximum extent permitted by applicable law, total liability for direct property loss shall not exceed the amount you actually paid for the license.

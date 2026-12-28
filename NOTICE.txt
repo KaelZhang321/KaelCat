@@ -16,8 +16,9 @@ included in this program, its resources, its screenshots, or its source archive:
   • The 11 basic cat sound WAV files (`sounds/*.wav`) originate from the upstream MIT-licensed
     repository and are used under the MIT License.
 
-KaelCat-specific modifications and features are Copyright (c) 2026 KaelCat contributors.
-Portions of the codebase licensed under MIT remain under the MIT License.
+KaelCat-specific modifications and original feature modules are Copyright (c) 2026 KaelCat contributors,
+and in the official KaelCat distribution are licensed to end users under the accompanying commercial
+EULA (`EULA.txt`), except that portions of the codebase licensed under MIT remain available under the MIT License.
 
 Inspiration credit: Bitan Paul's Cat Cursor — https://www.catcursor.space/
 Original upstream inspiration also credits Mayday fan community artwork, none of which is
@@ -35,4 +36,4 @@ KaelCat 1.3  ·  作品与许可（简体中文说明）
   • 上游明确排除授权的 4 款奶蛙造型、肚皮符号绘制代码及相关音频档案；
   • 上游注明由 Sound AI 生成且未授予再分发许可的 `pal-*.wav` 第三方音效录音。物种叫声已由纯代码数学合成取代。
 
-KaelCat 自有新增功能与修改部分的著作权归 KaelCat 项目贡献者所有；原属 MIT 许可的部分继续按 MIT 许可证提供。
+KaelCat 自有新增功能与原创模块的著作权归 KaelCat 项目贡献者所有；在官方商业发行版中按随附的《EULA.txt》（最终用户商业授权许可协议）授权最终用户使用；原属 MIT 许可的代码部分继续按随附《LICENSE》中的 MIT 许可证提供，本协议不限制您对 MIT 代码部分依 MIT 条款行使权利。

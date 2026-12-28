@@ -17,7 +17,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -f "$BIN" "$APP/Contents/MacOS/KaelCat"
 cp -R "$ROOT_DIR/Resources/assets" "$APP/Contents/Resources/"
 cp -R "$ROOT_DIR/Resources/sounds" "$APP/Contents/Resources/"
-cp -f "$ROOT_DIR/LICENSE" "$ROOT_DIR/NOTICE.txt" "$APP/Contents/Resources/"
+cp -f "$ROOT_DIR/LICENSE" "$ROOT_DIR/NOTICE.txt" "$ROOT_DIR/EULA.txt" "$APP/Contents/Resources/"
 
 echo "==> 3. Generating AppIcon.icns from cat1.png..."
 ICONSET="$ROOT_DIR/build/AppIcon.iconset"

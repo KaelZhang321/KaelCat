@@ -851,6 +851,36 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         changedLook()
     }
 
+
+    // Pure lookup for bundled legal documents (also falls back to repo root for `swift run`).
+    // idx 0 -> LICENSE (upstream MIT), idx 1 -> EULA.txt (commercial EULA), idx 2 -> NOTICE.txt
+    static func licenseDocumentURL(index: Int) -> URL? {
+        let name: String
+        switch index {
+        case 0: name = "LICENSE"
+        case 1: name = "EULA.txt"
+        case 2: name = "NOTICE.txt"
+        default: return nil
+        }
+        let fm = FileManager.default
+        if let res = Bundle.main.resourceURL {
+            let u = res.appendingPathComponent(name)
+            if fm.fileExists(atPath: u.path) { return u }
+        }
+        let cwd = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(name)
+        if fm.fileExists(atPath: cwd.path) { return cwd }
+        return nil
+    }
+
+    func openLicenseDocument(index: Int) {
+        guard let url = Self.licenseDocumentURL(index: index) else { return }
+        // Never spawn external viewers during automated checks or screenshot export runs.
+        if CommandLine.arguments.contains("--test") || ProcessInfo.processInfo.environment["KAELCAT_PORTRAIT_DIR"] != nil {
+            return
+        }
+        NSWorkspace.shared.open(url)
+    }
+
     func dispatch(_ tag: String, _ idx: Int) {
         StudioBreadcrumb.record("\(tag):\(idx) family=\(family) page=\(page) tab=\(activeTab)")
         switch tag {
@@ -873,6 +903,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             onPauseToggled?()
         case "quit":
             onQuitRequested?()
+        case "openLicense":
+            openLicenseDocument(index: idx)
         case "tab":
             guard idx >= 0 && idx < Self.tabCount else { return }
             activeTab = idx

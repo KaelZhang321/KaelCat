@@ -290,6 +290,44 @@ enum StudioAndMotionChecks {
             }
         }
 
+        // Settings footer exposes non-overlapping MIT LICENSE & commercial EULA viewers, and bundled docs exist.
+        st.dispatch("tab", 6)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        let mitZones = st.zones.filter { $0.tag == "openLicense" }
+        guard mitZones.contains(where: { $0.index == 0 }) && mitZones.contains(where: { $0.index == 1 }) else {
+            throw MotionChecks.CheckError(message: "Settings footer missing MIT/EULA license buttons")
+        }
+        if let mitR = mitZones.first(where: { $0.index == 0 })?.rect {
+            for other in st.zones where other.tag == "quit" || other.tag == "openLicense" && other.index != 0 || other.tag == "lang" {
+                if mitR.intersects(other.rect) {
+                    throw MotionChecks.CheckError(message: "MIT license button overlaps zone \(other.tag)")
+                }
+            }
+        }
+        if let eulaR = mitZones.first(where: { $0.index == 1 })?.rect {
+            for other in st.zones where other.tag == "quit" || other.tag == "lang" {
+                if eulaR.intersects(other.rect) {
+                    throw MotionChecks.CheckError(message: "EULA button overlaps zone \(other.tag)")
+                }
+            }
+        }
+        for idx in 0...2 {
+            guard let u = StudioWindow.licenseDocumentURL(index: idx),
+                  let text = try? String(contentsOf: u, encoding: .utf8), text.count > 100 else {
+                throw MotionChecks.CheckError(message: "Bundled legal document missing at index \(idx)")
+            }
+            if idx == 0 && !text.contains("miniongk") {
+                throw MotionChecks.CheckError(message: "LICENSE missing upstream miniongk MIT attribution")
+            }
+            if idx == 1 && (!text.contains("MIT") || !text.contains("3 台")) {
+                throw MotionChecks.CheckError(message: "EULA missing dual-track MIT / seat terms")
+            }
+        }
+        st.dispatch("openLicense", 0)
+        st.dispatch("openLicense", 1)
+        st.dispatch("openLicense", 99)
+        st.dispatch("tab", 0)
+
         // Roster ignores non-animal selections and migrates legacy active slots.
         let r = Roster()
         r.select(Partner.make(1, 0))

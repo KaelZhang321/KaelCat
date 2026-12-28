@@ -287,13 +287,23 @@ extension StudioWindow {
         bar(g, Self.r(Self.rx, 528, Self.rw, 34), AppLocale.nativeNames, current.lang, "lang", 12)
 
         // Footer brand version + quit button
-        Self.fillRound(g, Self.r(Self.rx, 574, 26, 26), 7, accent, .clear, 0)
-        Self.drawPawIcon(g, Self.rx + 13, 587, .white, 1.05)
+        Self.fillRound(g, Self.r(Self.rx, 572, 26, 26), 7, accent, .clear, 0)
+        Self.drawPawIcon(g, Self.rx + 13, 585, .white, 1.05)
         let ver = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3"
-        write(g, "KaelCat  \(ver)", Self.r(Self.rx + 34, 572, 250, 30), 13, ink, bold: true, left: true)
+        write(g, "KaelCat \(ver)", Self.r(Self.rx + 32, 570, 108, 30), 12.5, ink, bold: true, left: true)
         write(g, words.hotkeyHint, Self.r(Self.rx, 608, Self.rw - 10, 20), 10.5, muted, left: true)
-        let exit = Self.r(Self.rx + 315, 566, 234, 36)
-        Self.fillRound(g, exit, 11, isHover("quit", 0) ? peach : soft, isHover("quit", 0) ? warning : line, 1)
+        let mitBtn = Self.r(Self.rx + 142, 568, 114, 34)
+        let mitHover = isHover("openLicense", 0)
+        Self.fillRound(g, mitBtn, 10, mitHover ? peach : soft, mitHover ? accent : line, 1)
+        write(g, t("开源许可 MIT", "Open Source MIT"), mitBtn, 11.5, ink, bold: true)
+        addZone(mitBtn, "openLicense", 0)
+        let eulaBtn = Self.r(Self.rx + 264, 568, 118, 34)
+        let eulaHover = isHover("openLicense", 1)
+        Self.fillRound(g, eulaBtn, 10, eulaHover ? peach : soft, eulaHover ? accent : line, 1)
+        write(g, t("商业授权协议", "Commercial EULA"), eulaBtn, 11.5, ink, bold: true)
+        addZone(eulaBtn, "openLicense", 1)
+        let exit = Self.r(Self.rx + 392, 568, 157, 34)
+        Self.fillRound(g, exit, 10, isHover("quit", 0) ? peach : soft, isHover("quit", 0) ? warning : line, 1)
         write(g, loc.quit, exit, 12.5, warning, bold: true)
         addZone(exit, "quit", 0)
     }

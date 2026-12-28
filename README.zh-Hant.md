@@ -41,3 +41,4 @@
 
 - 原程式碼遵循 [MIT License](LICENSE)，保留 `Copyright (c) 2026 miniongk` 署名；靈感源自 [Bitan Paul 的 Cat Cursor](https://www.catcursor.space/)。
 - 第三方角色、奶蛙與第三方生成音效移除說明詳見 [NOTICE.txt](NOTICE.txt)。
+- **雙軌授權**：上游 MIT 部分依 [LICENSE](LICENSE) 提供；KaelCat 獨立新寫的功能模組與品牌標識依 [EULA.txt](EULA.txt) 授權使用。App 內同時附帶 `LICENSE`、`NOTICE.txt`、`EULA.txt`，可在 Studio「設定」頁底部點擊按鈕直接檢視。
