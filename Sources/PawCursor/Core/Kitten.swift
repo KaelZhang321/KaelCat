@@ -1261,7 +1261,14 @@ final class Kitten {
 
         p.yaw += path.yaw
         if let creature = AnimalBook.get(f.resident) {
-            SpeciesMotion.apply(creature, state: action, age: age, time: f.time, &p)
+            if action == "walk" || action == "run" {
+                let g = manual == "walk" || manual == "run" ? (action == "run" ? 1.0 : 0.0) : gaitMix
+                let replaced = AnimalLocomotion.travel(creature, &p, phase: stride, gallop: g, length: Ease.mix(40, 100, g))
+                if !replaced { SpeciesMotion.apply(creature, state: action, age: age, time: f.time, &p) }
+            } else {
+                AnimalLocomotion.expression(creature, &p, state: action, t: age)
+                SpeciesMotion.apply(creature, state: action, age: age, time: f.time, &p)
+            }
         }
         pose = p
 
