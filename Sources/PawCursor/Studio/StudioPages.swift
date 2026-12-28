@@ -43,7 +43,7 @@ extension StudioWindow {
                 write(g, family == 0 ? loc.coatSection : words.title, Self.r(Self.rx, 181, 241, 32), 14, ink, bold: true, left: true)
             }
             if family == 0 && !editing {
-                let pages = max(1, (AnimalBook.galleryIds.count + 14) / 15)
+                let pages = max(1, (filteredIds().count + 14) / 15)
                 if pages > 1 {
                     btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: page <= 0, size: 17)
                     write(g, "\(min(page, pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 56, 27), 12.5, muted, bold: true)
@@ -60,7 +60,8 @@ extension StudioWindow {
                 if editingLook {
                     lookEditor(g, selection.id)
                 } else {
-                    grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 222, height: 108, gap: 9)
+                    groupBar(g)
+                    grid(g, columns: 5, total: AnimalBook.companionCount, first: 0, top: 268, height: 94, gap: 7)
                 }
             } else {
                 grid(g, columns: 4, total: (family == 1 && page == 1) ? 11 : 12, first: page * 12, top: 222, height: 108, gap: 9)
@@ -87,8 +88,26 @@ extension StudioWindow {
         }
     }
 
+    func groupBar(_ g: CGContext) {
+        let groups = AnimalBook.companionGroups
+        let labels = [t("全部", "All")] + groups.map { current.lang <= 1 ? $0.zh : $0.en }
+        let gap: CGFloat = 5
+        let perRow = 8
+        let w = (Self.rw - CGFloat(perRow - 1) * gap) / CGFloat(perRow)
+        let active = groupFilter + 1
+        for (i, label) in labels.enumerated() {
+            let row = i / perRow, col = i % perRow
+            let rect = Self.r(Self.rx + CGFloat(col) * (w + gap), 218 + CGFloat(row) * 24, w, 21)
+            let on = i == active
+            let hover = isHover("groupPick", i)
+            Self.fillRound(g, rect, 7, on ? peach : (hover ? panel : soft), on || hover ? accent : line, on ? 1.4 : 0.8)
+            write(g, label, rect, 10.5, on ? accentInk : muted, bold: on)
+            addZone(rect, "groupPick", i)
+        }
+    }
+
     func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
-        let gallery = AnimalBook.galleryIds
+        let gallery = filteredIds()
         let pages = max(1, (gallery.count + 14) / 15)
         let safePage = family == 0 ? max(0, min(page, pages - 1)) : page
         let start = family == 0 ? safePage * 15 : 0

@@ -105,6 +105,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var page: Int = 0
     var pressedId: Int = -1
     var places: Bool = false
+    var groupFilter: Int = -1
     var editingLook: Bool = false
     var lookTab: Int = 0
     var colorPart: Int = 0
@@ -439,7 +440,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         lookTab = 0
         colorPart = 0
         if id == 0 {
-            page = AnimalBook.galleryIds.firstIndex(of: selection.id).map { $0 / 15 } ?? 0
+            page = filteredIds().firstIndex(of: selection.id).map { $0 / 15 } ?? 0
         } else {
             page = id == 1 ? Pocket.Shelf.indexOf(selection.id) / 12 : 0
         }
@@ -573,7 +574,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         editingLook = false
         colorPart = 0
         if family == 0 {
-            page = AnimalBook.galleryIds.firstIndex(of: id).map { $0 / 15 } ?? 0
+            page = filteredIds().firstIndex(of: id).map { $0 / 15 } ?? 0
         } else if family == 1 {
             page = Pocket.Shelf.indexOf(id) / 12
         }
@@ -790,6 +791,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         return false
     }
 
+    func filteredIds() -> [Int] {
+        let gs = AnimalBook.companionGroups
+        if groupFilter >= 0 && groupFilter < gs.count { return gs[groupFilter].ids }
+        return AnimalBook.galleryIds
+    }
+
     func changedLook() {
         previewCat = nil
         onLooksChanged?()
@@ -836,10 +843,19 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             if family == 0 { page = max(0, page - 1); invalidate() }
         case "pageNext":
             if family == 0 {
-                let pages = max(1, (AnimalBook.galleryIds.count + 14) / 15)
+                let pages = max(1, (filteredIds().count + 14) / 15)
                 page = min(pages - 1, page + 1)
                 invalidate()
             }
+        case "groupPick":
+            groupFilter = idx == 0 ? -1 : idx - 1
+            page = 0
+            let ids = filteredIds()
+            if let first = ids.first, !ids.contains(selection.id) {
+                drafts[family].id = first
+                resetStage()
+            }
+            invalidate()
         case "role":
             chooseId(idx)
         case "lookEdit":
@@ -891,7 +907,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
                 changedLook()
             }
         case "random":
-            let ids = AnimalBook.galleryIds
+            let ids = filteredIds()
             let total = ids.count
             var k = Int.random(in: 0..<total)
             if ids[k] == selection.id { k = (k + 1) % total }

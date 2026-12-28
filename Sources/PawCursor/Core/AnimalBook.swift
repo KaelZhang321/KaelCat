@@ -116,6 +116,41 @@ enum AnimalBook {
     /// All selectable companion ids in gallery order (base cats first, then ported species).
     static let galleryIds: [Int] = Array(0..<first) + enabledIds
     static let companionCount = first + enabledIds.count
+
+    struct CompanionGroup {
+        let code: String
+        let zh: String
+        let en: String
+        let ids: [Int]
+    }
+
+    /// 14 species groups in gallery order (cats & red panda first, then catalog order).
+    static let companionGroups: [CompanionGroup] = {
+        var order: [String] = []
+        var titles: [String: (String, String)] = [:]
+        var map: [String: [Int]] = [:]
+        for id in galleryIds {
+            let code: String
+            if id < first {
+                code = "cat"
+                titles[code] = ("猫咪与小熊猫", "Cats & Red panda")
+            } else if let a = get(id) {
+                code = a.group
+                titles[code] = (a.zh, a.en)
+            } else {
+                continue
+            }
+            if map[code] == nil {
+                order.append(code)
+                map[code] = []
+            }
+            map[code]?.append(id)
+        }
+        return order.map { code in
+            let t = titles[code] ?? (code, code)
+            return CompanionGroup(code: code, zh: t.0, en: t.1, ids: map[code] ?? [])
+        }
+    }()
     /// Highest companion id + 1 (gaps exist for species not ported yet).
     static let idCount = 89
 
