@@ -43,6 +43,17 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var bodyOutline: Bool = true
         var smartSpace: Bool = false
         var yarnString: Bool = true
+        var reminderEnabled: Bool = true
+        var reminderIntervalIndex: Int = 1
+        var reminderPreview: String = ""
+        var yarnPace: Int = 1
+        var yarnRestChoice: Int = 1
+        var quipPreset: Int = 0
+        var quipTrigger: Int = 0
+        var quipCooldown: Int = 1
+        var moodEnabled: Bool = true
+        var moodLabel: String = ""
+        var keyPermIssue: Int = 0 // 0 ok, 1 not granted, 2 granted but monitor inactive (stale entry after re-sign)
     }
 
     // Callbacks (closures matching C# events)
@@ -62,6 +73,17 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onVolumePicked: ((Int) -> Void)?
     var onYarnToggled: (() -> Void)?
     var onYarnStringToggled: (() -> Void)?
+    var onReminderToggled: (() -> Void)?
+    var onReminderIntervalPicked: ((Int) -> Void)?
+    var onEditRemindersRequested: (() -> Void)?
+    var onRemindNowRequested: (() -> Void)?
+    var onYarnPacePicked: ((Int) -> Void)?
+    var onYarnRestPicked: ((Int) -> Void)?
+    var onQuipPresetPicked: ((Int) -> Void)?
+    var onQuipTriggerPicked: ((Int) -> Void)?
+    var onQuipCooldownPicked: ((Int) -> Void)?
+    var onMoodToggled: (() -> Void)?
+    var onOpenInputMonitoringRequested: (() -> Void)?
     var onLooksChanged: (() -> Void)?
     var onTypingCompanionToggled: (() -> Void)?
     var onTypingDistancePicked: ((Int) -> Void)?
@@ -147,7 +169,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
     var dpi: CGFloat = 1.0
     var dark: Bool = false
-    var activeTab: Int = 0 // 0 = Partners, 1 = Cursor, 2 = Actions, 3 = Settings
+    static let tabCount = 5
+    var activeTab: Int = 0 // 0 = Partners, 1 = Cursor, 2 = Actions, 3 = Companion, 4 = Settings
     var hoverTag: String = ""
     var hoverIndex: Int = -1
     var lastTick: Double = 0
@@ -804,7 +827,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         }
         // Tab / Shift+Tab
         if keyCode == 48 {
-            activeTab = (activeTab + (shift ? 3 : 1)) % 4
+            activeTab = (activeTab + (shift ? Self.tabCount - 1 : 1)) % Self.tabCount
             places = false
             invalidate()
             return true
@@ -873,7 +896,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "stage", "none":
             return
         case "audio":
-            activeTab = 3
+            activeTab = 4
             invalidate()
         case "apply":
             confirm()
@@ -890,7 +913,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "quit":
             onQuitRequested?()
         case "tab":
-            guard idx >= 0 && idx < 4 else { return }
+            guard idx >= 0 && idx < Self.tabCount else { return }
             activeTab = idx
             places = false
             invalidate()
@@ -1034,6 +1057,34 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             onYarnToggled?()
         case "yarnString":
             onYarnStringToggled?()
+        case "reminderEnabled":
+            onReminderToggled?()
+        case "reminderInterval":
+            guard idx >= 0 && idx < 4 else { return }
+            onReminderIntervalPicked?(idx)
+        case "editReminder":
+            onEditRemindersRequested?()
+        case "remindNow":
+            onRemindNowRequested?()
+        case "yarnPace":
+            guard idx >= 0 && idx < 4 else { return }
+            onYarnPacePicked?(idx)
+        case "yarnRest":
+            guard idx >= 0 && idx < 4 else { return }
+            onYarnRestPicked?(idx)
+        case "quipPreset":
+            guard idx >= 0 && idx < 4 else { return }
+            onQuipPresetPicked?(idx)
+        case "quipTrigger":
+            guard idx >= 0 && idx < 3 else { return }
+            onQuipTriggerPicked?(idx)
+        case "quipCooldown":
+            guard idx >= 0 && idx < 4 else { return }
+            onQuipCooldownPicked?(idx)
+        case "moodEnabled":
+            onMoodToggled?()
+        case "keyPermFix":
+            onOpenInputMonitoringRequested?()
         case "captureHide":
             onCaptureHideToggled?()
         case "lang":

@@ -272,6 +272,43 @@ extension StudioWindow {
         write(g, words.stageOnly, Self.r(Self.rx, 593, Self.rw, 31), 12.5, muted, bold: false, left: true)
     }
 
+    func companionPage(_ g: CGContext) {
+        let ql = Quips.labels(current.lang)
+        // Quips block (top rows filled with trigger/cooldown/preset controls in item 2).
+        write(g, ql.section, Self.r(Self.rx, 138, Self.rw, 28), 14.5, ink, bold: true, left: true)
+        flagW(g, Self.rx, 294, 270, ql.toggle, "quips", current.quipsEnabled)
+        btn(g, Self.r(Self.rx + 281, 294, 268, 40), ql.edit, "editQuips", 0, on: false, size: 13)
+
+        divider(g, Self.rx, 348, Self.rx + Self.rw)
+        write(g, t("健康提醒牌", "Health reminder"), Self.r(Self.rx, 356, Self.rw, 28), 14.5, ink, bold: true, left: true)
+        flagW(g, Self.rx, 388, 270, t("久坐/喝水提醒", "Sedentary / water"), "reminderEnabled", current.reminderEnabled)
+        btn(g, Self.r(Self.rx + 281, 388, 268, 40), t("自定义提醒文字 ›", "Edit text ›"), "editReminder", 0, on: false, size: 12.5)
+        write(g, t("提醒间隔", "Interval"), Self.r(Self.rx, 436, 104, 34), 13, ink, bold: true, left: true)
+        let opts = [HealthReminders.intervalLabel(0, lang: current.lang), HealthReminders.intervalLabel(1, lang: current.lang),
+                    HealthReminders.intervalLabel(2, lang: current.lang), HealthReminders.intervalLabel(3, lang: current.lang)]
+        bar(g, Self.r(Self.rx + 104, 434, Self.rw - 104, 36), opts, current.reminderIntervalIndex, "reminderInterval", 12)
+        let preview = String((current.reminderPreview.isEmpty ? HealthReminders.defaultLines[0] : current.reminderPreview).prefix(22))
+        write(g, t("提醒内容：", "Now: ") + preview, Self.r(Self.rx, 478, Self.rw - 156, 30), 12, muted, bold: false, left: true)
+        btn(g, Self.r(Self.rx + Self.rw - 144, 476, 144, 32), t("立即试发一条", "Send now"), "remindNow", 0, on: true, size: 12)
+        write(g, t("到点自动弹牌提醒；打字中会延后，避免挡住文字。", "Pops up on schedule and defers while typing."), Self.r(Self.rx, 510, Self.rw, 24), 11.5, muted, bold: false, left: true)
+    }
+
+    func permissionBanner(_ g: CGContext) {
+        guard current.keyPermIssue != 0 else { return }
+        let rect = Self.r(36, 322, 338, 38)
+        g.saveGState()
+        g.setShadow(offset: CGSize(width: 0, height: 2), blur: 6, color: ARGBColor(argb: 0x33000000).cgColor)
+        Self.fillRound(g, rect, 11, ARGBColor(argb: 0xfffff3e0), ARGBColor(argb: 0xffe59a3d), 1.2)
+        g.restoreGState()
+        Self.dot(g, rect.minX + 16, rect.midY, 4.5, warning)
+        let msg = current.keyPermIssue == 1
+            ? t("未开启输入监控，键盘功能不可用", "Input Monitoring off")
+            : t("监听未连上，需重开权限开关", "Monitor stale · toggle access")
+        write(g, msg, Self.r(rect.minX + 26, rect.minY, 224, rect.height), 11.5, ink, bold: true, left: true)
+        btn(g, Self.r(rect.maxX - 84, rect.minY + 5, 78, 28), t("去开启", "Open"), "keyPermFix", 0, on: true, size: 11.5)
+    }
+
+
     func options(_ g: CGContext) {
         let ql = Quips.labels(current.lang)
         write(g, words.audio + "   ·   " + (family >= 0 && family < words.families.count ? words.families[family] : words.families.first ?? ""), Self.r(Self.rx, 138, Self.rw - 185, 32), 15, ink, bold: true, left: true)

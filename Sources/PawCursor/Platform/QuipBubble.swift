@@ -14,6 +14,9 @@ final class QuipBubble {
     private final class BalloonView: NSView {
         struct Model {
             var text: String = ""
+            var badge: String = ""
+            var badgeAttributed = NSAttributedString()
+            var badgePillRect: CGRect = .zero
             var attributed = NSAttributedString()
             var textRect: CGRect = .zero
             var balloonHeight: CGFloat = 0
@@ -69,6 +72,17 @@ final class QuipBubble {
             ctx.addPath(path)
             ctx.strokePath()
 
+            if !model.badge.isEmpty {
+                let pillPath = CGPath(roundedRect: model.badgePillRect, cornerWidth: 9, cornerHeight: 9, transform: nil)
+                ctx.setFillColor(CGColor(srgbRed: 1.0, green: 0.925, blue: 0.855, alpha: 1))
+                ctx.setStrokeColor(CGColor(srgbRed: 0.93, green: 0.62, blue: 0.36, alpha: 1))
+                ctx.setLineWidth(1.0)
+                ctx.addPath(pillPath)
+                ctx.fillPath()
+                ctx.strokePath()
+                model.badgeAttributed.draw(with: model.badgePillRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
+            }
+
             // Phrase text.
             model.attributed.draw(with: model.textRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
             ctx.restoreGState()
@@ -79,6 +93,7 @@ final class QuipBubble {
     private let view: BalloonView
     private var visible = false
     private var currentText = ""
+    private var currentBadge = ""
     private var currentSize = CGSize(width: 1, height: 1)
     private var lastFrame: NSRect = .zero
 
@@ -110,8 +125,10 @@ final class QuipBubble {
     private static let padV: CGFloat = 7
     private static let minBalloonWidth: CGFloat = 56
     private static let dotsArea: CGFloat = 10.5
+    private static let badgeFont = NSFont.systemFont(ofSize: 11, weight: .bold)
+    private static let badgeRowH: CGFloat = 23
 
-    private static func layout(_ text: String) -> BalloonView.Model {
+    private static func layout(_ text: String, badge: String = "") -> BalloonView.Model {
         let para = NSMutableParagraphStyle()
         para.alignment = .center
         para.lineBreakMode = .byWordWrapping
@@ -125,23 +142,39 @@ final class QuipBubble {
         let raw = attr.boundingRect(with: CGSize(width: maxTextWidth, height: 400), options: [.usesLineFragmentOrigin, .usesFontLeading])
         let measuredW = ceil(raw.width)
         let measuredH = ceil(raw.height)
-        let balloonW = max(minBalloonWidth, measuredW + padH * 2)
-        let balloonH = measuredH + padV * 2
+        let hasBadge = !badge.isEmpty
+        var badgeW: CGFloat = 0
+        let bAttrs: [NSAttributedString.Key: Any] = [
+            .font: badgeFont,
+            .foregroundColor: NSColor(srgbRed: 0.80, green: 0.31, blue: 0.05, alpha: 1)
+        ]
+        let bAttr = NSAttributedString(string: badge, attributes: bAttrs)
+        if hasBadge {
+            let br = bAttr.boundingRect(with: CGSize(width: maxTextWidth, height: 60), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            badgeW = min(CGFloat(180), ceil(br.width) + 16)
+        }
+        let balloonW = max(minBalloonWidth, measuredW + padH * 2, badgeW + 20)
+        let extraTop = hasBadge ? badgeRowH : 0
+        let balloonH = measuredH + padV * 2 + extraTop
         var m = BalloonView.Model()
         m.text = text
+        m.badge = badge
+        m.badgeAttributed = bAttr
+        m.badgePillRect = hasBadge ? CGRect(x: (balloonW - badgeW) * 0.5 + 1.5, y: 1.2 + 4.5, width: badgeW, height: 18.5) : .zero
         m.attributed = attr
         m.balloonHeight = balloonH
-        m.textRect = CGRect(x: 1.5 + padH, y: 1.2 + padV, width: balloonW - padH * 2, height: measuredH + 1)
+        m.textRect = CGRect(x: 1.5 + padH, y: 1.2 + padV + extraTop, width: balloonW - padH * 2, height: measuredH + 1)
         m.totalSize = CGSize(width: balloonW + 3.0, height: balloonH + 1.2 + dotsArea)
         return m
     }
 
     /// Shows `text` with its trailing dots pointing at `anchor` (top-left screen coordinates, logical points).
     /// `scale` drives the pop-in (≈0.82 → 1.0) and `alpha` the fade in/out.
-    func present(text: String, anchor: CGPoint, alpha: Double, scale: Double, screen: CGRect, hideFromCapture: Bool) {
-        if text != currentText {
+    func present(text: String, badge: String = "", anchor: CGPoint, alpha: Double, scale: Double, screen: CGRect, hideFromCapture: Bool) {
+        if text != currentText || badge != currentBadge {
             currentText = text
-            let m = Self.layout(text)
+            currentBadge = badge
+            let m = Self.layout(text, badge: badge)
             view.model = m
             currentSize = m.totalSize
         }
@@ -190,12 +223,28 @@ final class QuipBubble {
     /// Returns the normalized phrase list, or nil when cancelled.
     static func presentEditor(lines: [String], lang: Int) -> [String]? {
         let labels = Quips.labels(lang)
+        return presentTextEditor(
+            title: labels.dialogTitle,
+            hint: labels.dialogHint,
+            saveTitle: labels.save,
+            cancelTitle: labels.cancel,
+            resetTitle: labels.reset,
+            lines: lines,
+            defaults: Quips.defaultLines
+        )
+    }
+
+    static func presentTextEditor(
+        title: String, hint: String,
+        saveTitle: String, cancelTitle: String, resetTitle: String,
+        lines: [String], defaults: [String]
+    ) -> [String]? {
         NSApp.activate(ignoringOtherApps: true)
-        var seed = lines.isEmpty ? Quips.defaultLines : lines
+        var seed = lines.isEmpty ? defaults : lines
         while true {
             let alert = NSAlert()
-            alert.messageText = labels.dialogTitle
-            alert.informativeText = labels.dialogHint
+            alert.messageText = title
+            alert.informativeText = hint
             alert.alertStyle = .informational
 
             let boxW: CGFloat = 460
@@ -232,18 +281,18 @@ final class QuipBubble {
             scroll.documentView = tv
             alert.accessoryView = scroll
 
-            alert.addButton(withTitle: labels.save)
-            alert.addButton(withTitle: labels.cancel)
-            alert.addButton(withTitle: labels.reset)
+            alert.addButton(withTitle: saveTitle)
+            alert.addButton(withTitle: cancelTitle)
+            alert.addButton(withTitle: resetTitle)
             alert.window.initialFirstResponder = tv
 
             let response = alert.runModal()
             if response == .alertFirstButtonReturn {
                 let parsed = Quips.normalize(tv.string)
-                return parsed.isEmpty ? Quips.defaultLines : parsed
+                return parsed.isEmpty ? defaults : parsed
             }
             if response == .alertThirdButtonReturn {
-                seed = Quips.defaultLines
+                seed = defaults
                 continue
             }
             return nil

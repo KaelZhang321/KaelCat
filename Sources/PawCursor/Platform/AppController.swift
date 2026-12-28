@@ -103,6 +103,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var quipDuration: Double = 4.2
     private var nextQuipAt: Double = 0
     private var quipBubble: QuipBubble?
+    // Health reminders (sedentary / hydration)
+    private var reminderEnabled: Bool = true
+    private var reminderIntervalIndex: Int = 1
+    private var reminderLines: [String] = HealthReminders.defaultLines
+    private let reminderScheduler = ReminderScheduler()
+    private var reminderBubble: QuipBubble?
+    private var currentReminder: String? = nil
+    private var reminderStart: Double = 0
+    private var reminderDuration: Double = 6.0
+    private var pendingReminderDemo: String? = nil
+    // Reserved shared settings for companion features (persisted indices 16-23)
+    private var yarnPace: Int = 1
+    private var yarnRestChoice: Int = 1
+    private var quipPreset: Int = 0
+    private var quipTriggerMode: Int = 0
+    private var quipCooldownIndex: Int = 1
+    private var moodEnabled: Bool = true
 
     private var paused: Bool = false
     private var ready: Bool = false
@@ -149,6 +166,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var configFile: URL { configDir.appendingPathComponent("settings.txt") }
     private var partnerFile: URL { configDir.appendingPathComponent("partners.txt") }
     private var quipFile: URL { configDir.appendingPathComponent("quips.txt") }
+    private var reminderFile: URL { configDir.appendingPathComponent("reminders.txt") }
 
     init(testMode: Bool = false, openOnLaunch: Bool = false, startOnDesktop: Bool = false) {
         self.testMode = testMode
@@ -187,6 +205,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         laserOverlay = LaserOverlay()
         yarnStringOverlay = YarnStringOverlay()
         quipBubble = QuipBubble()
+        reminderBubble = QuipBubble()
 
         connectPartners()
         loadOptions()
@@ -252,6 +271,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pocketOverlay?.dispose()
         quipBubble?.dispose()
         quipBubble = nil
+        reminderBubble?.dispose()
+        reminderBubble = nil
         studio.dispose()
         effects.dispose()
         Pocket.Art.release()
@@ -640,6 +661,29 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         studio.onEditQuipsRequested = { [weak self] in
             self?.editQuips()
         }
+        studio.onReminderToggled = { [weak self] in
+            guard let self else { return }
+            self.reminderEnabled.toggle()
+            if !self.reminderEnabled { self.clearReminder() }
+            self.reminderScheduler.reset(now: self.elapsed(), intervalSeconds: self.currentReminderIntervalSeconds)
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onReminderIntervalPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < HealthReminders.intervalMinutesOptions.count else { return }
+            self.reminderIntervalIndex = idx
+            self.reminderScheduler.reset(now: self.elapsed(), intervalSeconds: self.currentReminderIntervalSeconds)
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onEditRemindersRequested = { [weak self] in
+            self?.editReminders()
+        }
+        studio.onRemindNowRequested = { [weak self] in
+            guard let self else { return }
+            self.reminderScheduler.requestNow(now: self.elapsed())
+            self.syncStudio()
+        }
         studio.onYarnToggled = { [weak self] in
             guard let self else { return }
             self.yarn.toggle()
@@ -678,6 +722,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    private var activeQuipCount: Int { quipLines.count }
+
     private func buildStudioState(monitorDpi: Float) -> StudioWindow.State {
         return StudioWindow.State(
             book: roster,
@@ -699,13 +745,22 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             customCursorPath: customCursorPath,
             dpi: monitorDpi,
             quipsEnabled: quipsEnabled,
-            quipCount: quipLines.count,
+            quipCount: activeQuipCount,
             typingCompanion: typingCompanion,
             typingDistance: typingDistance,
             reduceMotion: reduceMotion,
             bodyOutline: bodyOutline,
             smartSpace: smartSpace,
-            yarnString: yarnStringEnabled
+            yarnString: yarnStringEnabled,
+            reminderEnabled: reminderEnabled,
+            reminderIntervalIndex: reminderIntervalIndex,
+            reminderPreview: reminderLines.first ?? HealthReminders.defaultLines[0],
+            yarnPace: yarnPace,
+            yarnRestChoice: yarnRestChoice,
+            quipPreset: quipPreset,
+            quipTrigger: quipTriggerMode,
+            quipCooldown: quipCooldownIndex,
+            moodEnabled: moodEnabled
         )
     }
 
@@ -805,7 +860,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 reduceMotion ? "1" : "0",
                 bodyOutline ? "1" : "0",
                 smartSpace ? "1" : "0",
-                yarnStringEnabled ? "1" : "0"
+                yarnStringEnabled ? "1" : "0",
+                String(yarnPace),
+                String(yarnRestChoice),
+                String(quipPreset),
+                String(quipTriggerMode),
+                String(quipCooldownIndex),
+                reminderEnabled ? "1" : "0",
+                String(reminderIntervalIndex),
+                moodEnabled ? "1" : "0"
             ].joined(separator: ",")
             let body = customCursorPath.isEmpty ? line1 : (line1 + "\n" + customCursorPath)
             try Roster.atomicWrite(file: configFile, text: body)
@@ -846,6 +909,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if vals.count >= 14 { bodyOutline = vals[13] != 0 }
                     if vals.count >= 15 { smartSpace = vals[14] != 0 }
                     if vals.count >= 16 { yarnStringEnabled = vals[15] != 0 }
+                    if vals.count >= 17, vals[16] >= 0, vals[16] <= 3 { yarnPace = vals[16] }
+                    if vals.count >= 18, vals[17] >= 0, vals[17] <= 3 { yarnRestChoice = vals[17] }
+                    if vals.count >= 19, vals[18] >= 0, vals[18] <= 3 { quipPreset = vals[18] }
+                    if vals.count >= 20, vals[19] >= 0, vals[19] <= 2 { quipTriggerMode = vals[19] }
+                    if vals.count >= 21, vals[20] >= 0, vals[20] <= 3 { quipCooldownIndex = vals[20] }
+                    if vals.count >= 22 { reminderEnabled = vals[21] != 0 }
+                    if vals.count >= 23, vals[22] >= 0, vals[22] <= 3 { reminderIntervalIndex = vals[22] }
+                    if vals.count >= 24 { moodEnabled = vals[23] != 0 }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -860,6 +931,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         quipLines = Quips.load(from: quipFile)
+        reminderLines = HealthReminders.load(from: reminderFile)
         loadPartners(volume: volume)
         useSound(roster.active)
     }
@@ -1181,6 +1253,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 catSample.grab = false
             }
         }
+        if let demoAction = pendingReminderDemo {
+            if catSample.press == 0 && !typingNow { catSample.demo = demoAction }
+            pendingReminderDemo = nil
+        }
         let pose = renderCat(catSample, playDecision: playDecision)
         if paused || !ready {
             yarnStringOverlay?.hideOverlay()
@@ -1233,6 +1309,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             pocketOverlay?.hide()
         }
         updateQuip(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
+        updateReminder(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
 
         if liveInput.time > raiseTime && !studio.isVisible && pose.state != "roll" {
             catOverlay?.raiseToTop()
@@ -1353,6 +1430,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// or when the feature is switched off in Studio.
     private func updateQuip(now: Double, typing: Bool) {
         guard !testMode, let bubble = quipBubble else { return }
+        if currentReminder != nil {
+            if currentQuip != nil { currentQuip = nil }
+            bubble.hide()
+            return
+        }
         if !quipsEnabled || reduceMotion || typing || paused || quipLines.isEmpty {
             if currentQuip != nil {
                 currentQuip = nil
@@ -1409,6 +1491,82 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         currentQuip = line
         quipStart = now
         quipDuration = Ease.bound(3.6 + Double(line.count) * 0.07, 3.8, 6.2)
+    }
+
+    private var currentReminderIntervalSeconds: Double {
+        let opts = HealthReminders.intervalMinutesOptions
+        let idx = max(0, min(opts.count - 1, reminderIntervalIndex))
+        return Double(opts[idx] * 60)
+    }
+
+    private func clearReminder() {
+        currentReminder = nil
+        reminderBubble?.hide()
+    }
+
+    private func updateReminder(now: Double, typing: Bool) {
+        guard !testMode, let bubble = reminderBubble else { return }
+        let due = reminderScheduler.tick(
+            now: now,
+            enabled: reminderEnabled,
+            typing: typing,
+            paused: paused || studio.isVisible,
+            busyBubble: currentQuip != nil || currentReminder != nil
+        )
+        if due, let line = reminderLines.randomElement() {
+            currentReminder = line
+            reminderStart = now
+            reminderDuration = Ease.bound(5.2 + Double(line.count) * 0.06, 5.8, 7.5)
+            pendingReminderDemo = "stretch"
+        }
+        guard let text = currentReminder else { return }
+        let t = now - reminderStart
+        if t >= reminderDuration {
+            clearReminder()
+            return
+        }
+        let fadeIn = 0.24, fadeOut = 0.5
+        var alpha = 1.0
+        if t < fadeIn { alpha = Ease.smooth(t / fadeIn) }
+        else if t > reminderDuration - fadeOut { alpha = max(0, Ease.smooth((reminderDuration - t) / fadeOut)) }
+        let pop = 0.84 + 0.16 * Ease.smooth(min(1, max(0, t / 0.26)))
+        let anchorX = area.minX + CGFloat(kitten.x) / dpi
+        let anchorY = area.minY + CGFloat(kitten.y) / dpi - 112 * CGFloat(scale)
+        bubble.present(
+            text: text,
+            badge: lang <= 1 ? "健康提醒" : "Reminder",
+            anchor: CGPoint(x: anchorX, y: anchorY),
+            alpha: alpha,
+            scale: pop,
+            screen: area,
+            hideFromCapture: hideFromCapture
+        )
+    }
+
+    private func editReminders() {
+        if testMode { return }
+        let labels = Quips.labels(lang)
+        let edited = QuipBubble.presentTextEditor(
+            title: lang <= 1 ? "自定义健康提醒文字" : "Edit reminder lines",
+            hint: lang <= 1 ? "每行一句提醒（回车换行），可添加多条随机轮替。留空保存恢复默认 3 条。" : "One line per reminder. Empty restores defaults.",
+            saveTitle: labels.save,
+            cancelTitle: labels.cancel,
+            resetTitle: labels.reset,
+            lines: reminderLines,
+            defaults: HealthReminders.defaultLines
+        )
+        guard let edited else { syncStudio(); return }
+        reminderLines = edited
+        do {
+            try HealthReminders.save(edited, to: reminderFile)
+        } catch {
+            NSLog("PawCursor: failed to save reminders: %@", error.localizedDescription)
+        }
+        clearReminder()
+        reminderScheduler.reset(now: elapsed(), intervalSeconds: currentReminderIntervalSeconds)
+        // Give immediate visual feedback so the user sees their custom reminder text live.
+        reminderScheduler.requestNow(now: elapsed() + 1.5)
+        syncStudio()
     }
 
     private func editQuips() {
@@ -1782,6 +1940,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
                    let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
                     try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-animals.png"))
+                }
+                st.dispatch("tab", 3)
+                st.frame(scale: 1.0, darkMode: false)
+                if let cg = st.frame(scale: 1.0, darkMode: false).makeCGImage(),
+                   let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("studio-companion.png"))
                 }
                 st.dispatch("tab", 1)
                 st.inside = true

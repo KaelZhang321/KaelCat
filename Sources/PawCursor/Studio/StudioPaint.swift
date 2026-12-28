@@ -469,7 +469,7 @@ extension StudioWindow {
         bar(
             g,
             Self.r(Self.rx, 82, Self.rw, 43),
-            [words.partners, words.pointer, words.actions, words.settings],
+            [words.partners, words.pointer, words.actions, t("陪伴", "Care"), words.settings],
             activeTab,
             "tab",
             14
@@ -478,8 +478,10 @@ extension StudioWindow {
         case 0: gallery(g)
         case 1: toys(g)
         case 2: actions(g)
-        case 3: options(g)
+        case 3: companionPage(g)
+        case 4: options(g)
         default: break
         }
+        permissionBanner(g)
     }
 }

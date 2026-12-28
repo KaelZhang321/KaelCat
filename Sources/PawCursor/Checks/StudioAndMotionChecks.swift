@@ -139,7 +139,7 @@ enum StudioAndMotionChecks {
 
         // A. Reproduce & hammer user scenario: switch family/mode -> page/tab 3 -> click next page (mouse + dispatch).
         for fam in [0, 1, 2, 3] {
-            for tab in [0, 1, 2, 3] {
+            for tab in [0, 1, 2, 3, 4] {
                 for round in 0..<3 {
                     st.selectFamily(fam)
                     st.activeTab = tab
@@ -218,7 +218,7 @@ enum StudioAndMotionChecks {
             if step % 30 == 15 {
                 _ = st.frame(scale: 1.0, darkMode: step % 60 == 15)
             }
-            if st.page < 0 || st.page > 20 || st.family != 0 || st.selection.kind != Partner.cat || st.activeTab < 0 || st.activeTab > 3 {
+            if st.page < 0 || st.page > 20 || st.family != 0 || st.selection.kind != Partner.cat || st.activeTab < 0 || st.activeTab > 4 {
                 throw MotionChecks.CheckError(message: "Studio state escaped valid bounds at step \(step): family=\(st.family) tab=\(st.activeTab) page=\(st.page)")
             }
         }
@@ -569,6 +569,95 @@ enum StudioAndMotionChecks {
         }
     }
 
+
+    private static func verifyCompanionCareAndQuips() throws {
+        // 1. Reminder scheduler: fires on due time, defers during typing/busy bubble, disabled resets.
+        let sch = ReminderScheduler(intervalSeconds: 100, deferSeconds: 20)
+        if sch.tick(now: 0, enabled: true, typing: false, paused: false, busyBubble: false) {
+            throw MotionChecks.CheckError(message: "Reminder must not fire immediately on first tick before interval elapses")
+        }
+        var firedEarly = false
+        for t in stride(from: 1.0, through: 99.0, by: 1.0) {
+            if sch.tick(now: t, enabled: true, typing: false, paused: false, busyBubble: false) { firedEarly = true }
+        }
+        if firedEarly {
+            throw MotionChecks.CheckError(message: "Reminder fired before its interval")
+        }
+        if sch.tick(now: 100.0, enabled: true, typing: true, paused: false, busyBubble: false) || abs(sch.nextDueAt - 120.0) > 0.001 {
+            throw MotionChecks.CheckError(message: "Reminder should defer (not drop) when typing at due time")
+        }
+        if sch.tick(now: 110.0, enabled: true, typing: false, paused: false, busyBubble: false) {
+            throw MotionChecks.CheckError(message: "Reminder fired inside its defer window")
+        }
+        if !sch.tick(now: 120.0, enabled: true, typing: false, paused: false, busyBubble: false) {
+            throw MotionChecks.CheckError(message: "Deferred reminder did not fire once user stopped typing")
+        }
+        if sch.tick(now: 221.0, enabled: false, typing: false, paused: false, busyBubble: false) || sch.nextDueAt != -1 {
+            throw MotionChecks.CheckError(message: "Disabled reminder scheduler should stay inactive with cleared nextDueAt")
+        }
+        sch.requestNow(now: 300.0)
+        if !sch.tick(now: 300.0, enabled: true, typing: false, paused: false, busyBubble: false) {
+            throw MotionChecks.CheckError(message: "requestNow did not trigger immediate reminder")
+        }
+        let savedRem = try tempURL("reminders-test.txt")
+        let customRem = Quips.normalize("喝水\n远眺 20 秒\n\n喝水")
+        try HealthReminders.save(customRem, to: savedRem)
+        let loadedRem = HealthReminders.load(from: savedRem)
+        try? FileManager.default.removeItem(at: savedRem)
+        if loadedRem != ["喝水", "远眺 20 秒"] {
+            throw MotionChecks.CheckError(message: "Reminder file round-trip failed: \(loadedRem)")
+        }
+
+        // 2. Companion tab exists (index 3), renders Reminder zones, and dispatches callbacks.
+        let st = StudioWindow()
+        var state = StudioWindow.State()
+        state.artReady = true
+        state.reminderEnabled = true
+        state.reminderPreview = "自定义提醒测试句"
+        st.syncState(state)
+        st.beginDraft(state)
+        st.dispatch("tab", 3)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        let tags = Set(st.zones.map { $0.tag })
+        for required in ["quips", "editQuips", "reminderEnabled", "editReminder", "reminderInterval", "remindNow"] {
+            if !tags.contains(required) {
+                throw MotionChecks.CheckError(message: "Companion tab missing zone \(required)")
+            }
+        }
+        var toggledRem = false
+        var pickedRemInterval = -1
+        var editRemHit = false
+        var nowRemHit = false
+        st.onReminderToggled = { toggledRem = true }
+        st.onReminderIntervalPicked = { pickedRemInterval = $0 }
+        st.onEditRemindersRequested = { editRemHit = true }
+        st.onRemindNowRequested = { nowRemHit = true }
+        st.dispatch("reminderEnabled", 0)
+        st.dispatch("reminderInterval", 2)
+        st.dispatch("editReminder", 0)
+        st.dispatch("remindNow", 0)
+        if !toggledRem || pickedRemInterval != 2 || !editRemHit || !nowRemHit {
+            throw MotionChecks.CheckError(message: "Reminder Studio callbacks failed")
+        }
+        // Permission banner renders when issue flagged and keyPermFix dispatches.
+        state.keyPermIssue = 2
+        st.syncState(state)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        var permHit = false
+        st.onOpenInputMonitoringRequested = { permHit = true }
+        if !st.zones.contains(where: { $0.tag == "keyPermFix" }) {
+            throw MotionChecks.CheckError(message: "Permission banner button zone missing")
+        }
+        st.dispatch("keyPermFix", 0)
+        if !permHit {
+            throw MotionChecks.CheckError(message: "Permission banner callback failed")
+        }
+    }
+
+    private static func tempURL(_ name: String) -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(name)
+    }
+
     static func verify() throws {
         try verifySpeciesMotion()
         print("PASS: species motion parity sweep (all gallery animals, 16+ actions, swipes, PandaMotion)")
@@ -577,6 +666,9 @@ enum StudioAndMotionChecks {
         print("PASS: animal appearance alignment (species scale in catScale + portrait buffers)")
         fflush(stdout)
         try verifyPartnerAndYarnString()
+        try verifyCompanionCareAndQuips()
+        print("PASS: health reminder scheduler, custom lines file round-trip, companion tab zones and callbacks")
+        fflush(stdout)
         // Studio stage must render the trailing yarn string in stage-local space even after
         // paintActors mutates/restores its CTM (regression guard for paintActors transform leak).
         do {
