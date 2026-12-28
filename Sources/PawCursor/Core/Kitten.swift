@@ -20,6 +20,7 @@ struct FrameInput {
     var fastRest: Bool = false
     var toyReaction: Bool = false
     var demo: String = ""
+    var resident: Int = 0
 }
 
 final class Kitten {
@@ -1259,6 +1260,9 @@ final class Kitten {
         }
 
         p.yaw += path.yaw
+        if let creature = AnimalBook.get(f.resident) {
+            SpeciesMotion.apply(creature, state: action, age: age, time: f.time, &p)
+        }
         pose = p
 
         if action == "spinFall" || action == "purr360" || action == "roll" || action == "pounce" || action == "pet" || action == "startle" {

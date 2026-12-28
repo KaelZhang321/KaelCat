@@ -884,6 +884,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         frame.fastRest = testMode
         frame.toyReaction = input.toyReaction
         frame.demo = input.demo
+        frame.resident = coat
 
         kitten.step(frame)
 
