@@ -4,6 +4,8 @@ import CoreGraphics
 // Joint targets, inverse kinematics and a continuous, rotating 3D silhouette.
 // All dimensions are in model units. Projected joints carry depth as well as xy.
 final class Cat {
+    /// Single preference for desktop, live preview and generated portraits (2.3 parity).
+    nonisolated(unsafe) static var bodyOutline = true
     // Part IDs (match Cat.cs 1:1)
     static let trunkPart = 1
     static let skullPart = 2

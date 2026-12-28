@@ -85,6 +85,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var typingCompanion: Bool = true
     private var typingDistance: Int = 2
     private var reduceMotion: Bool = false
+    private var bodyOutline: Bool = true
     private var quipLines: [String] = Quips.defaultLines
     private var quipQueue: [String] = []
     private var currentQuip: String? = nil
@@ -540,6 +541,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onBodyOutlineToggled = { [weak self] in
+            guard let self else { return }
+            self.bodyOutline.toggle()
+            Cat.bodyOutline = self.bodyOutline
+            self.saveOptions()
+            self.syncStudio()
+        }
         studio.onTypingCompanionToggled = { [weak self] in
             guard let self else { return }
             self.typingCompanion.toggle()
@@ -621,7 +629,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quipCount: quipLines.count,
             typingCompanion: typingCompanion,
             typingDistance: typingDistance,
-            reduceMotion: reduceMotion
+            reduceMotion: reduceMotion,
+            bodyOutline: bodyOutline
         )
     }
 
@@ -726,6 +735,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func loadOptions() {
+        defer { Cat.bodyOutline = bodyOutline }
         var volume = 35
         lang = AppLocale.detect()
         firstRun = !testMode && !FileManager.default.fileExists(atPath: configFile.path)
@@ -751,6 +761,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if vals.count >= 11 { typingCompanion = vals[10] != 0 }
                     if vals.count >= 12, vals[11] >= 0, vals[11] <= 2 { typingDistance = vals[11] }
                     if vals.count >= 13 { reduceMotion = vals[12] != 0 }
+                    if vals.count >= 14 { bodyOutline = vals[13] != 0 }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)

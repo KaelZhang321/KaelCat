@@ -514,6 +514,7 @@ extension Cat {
 
     // Grow the union of all parts once using fast branch-free horizontal runs.
     func outline(_ color: UInt32) {
+        if !Cat.bodyOutline { return }
         let pParts = parts
         let pPix = pixels
         let stride = w
