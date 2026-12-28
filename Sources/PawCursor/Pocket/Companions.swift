@@ -23,8 +23,8 @@ final class Companions {
         }
     }
 
-    func start(_ role: Partner, bounds: CGRect, dpi: Double, pointer: Pocket.Vec, stage: Bool) {
-        precondition(role.isValid && role.kind != 0, "No figure selected")
+    func start(_ roleIn: Partner, bounds: CGRect, dpi: Double, pointer: Pocket.Vec, stage: Bool) {
+        let role = (roleIn.isValid && roleIn.kind != 0) ? roleIn : Partner.make(Partner.bubu, 0)
         self.role = role
         nextRoll = 0
         opacity = 1.0
@@ -93,6 +93,7 @@ final class Companions {
     }
 
     func step(_ dt: Double, _ pointer: Pocket.Vec, _ input: Bool) {
+        guard dt.isFinite && dt > 0 else { return }
         let lead = actors.actor(actors.count / 2)
         let airborne = lead.airborne
         if role.isDuo { duet.guide(dt, pointer, input) }

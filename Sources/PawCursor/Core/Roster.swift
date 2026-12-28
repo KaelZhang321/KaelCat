@@ -33,8 +33,9 @@ struct Partner: Equatable, Hashable {
     }
 
     static func shelfIdAt(balls: Bool, position: Int) -> Int {
-        precondition(position >= 0 && position < (balls ? 16 : sproutCount), "Invalid gallery position")
-        return balls ? firstBall + position : (position < 2 ? position : position + 2)
+        let limit = balls ? 16 : sproutCount
+        let pos = max(0, min(limit - 1, position))
+        return balls ? firstBall + pos : (pos < 2 ? pos : pos + 2)
     }
 
     static func shelfIndexOf(_ id: Int) -> Int {

@@ -7,15 +7,17 @@ extension StudioWindow {
         let suffix = ["   \(AnimalBook.companionCount)", "   23", "   15 + 1", ""]
         for i in 0..<4 {
             let tab = Self.r(Self.rx + CGFloat(i * 139), 138, 132, 33)
+            let name = i < names.count ? names[i] : ""
+            let suf = i < suffix.count ? suffix[i] : ""
             if !current.artReady && i != 0 {
-                write(g, names[i], tab, 13, muted)
+                write(g, name, tab, 13, muted)
                 continue
             }
             let selected = i == family
             if isHover("family", i) || selected {
                 Self.fillRound(g, tab, 10, selected ? peach : panel, .clear, 0)
             }
-            write(g, names[i] + suffix[i], tab, 13, selected ? accentInk : muted, bold: selected)
+            write(g, name + suf, tab, 13, selected ? accentInk : muted, bold: selected)
             addZone(tab, "family", i)
         }
 
@@ -45,16 +47,17 @@ extension StudioWindow {
             if family == 0 && !editing {
                 let pages = max(1, (filteredIds().count + 14) / 15)
                 if pages > 1 {
-                    btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: page <= 0, size: 17)
-                    write(g, "\(min(page, pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 56, 27), 12.5, muted, bold: true)
-                    btn(g, Self.r(Self.rx + 336, 182, 30, 28), "›", "pageNext", 0, on: page >= pages - 1, size: 17)
+                    btn(g, Self.r(Self.rx + 246, 182, 30, 28), "‹", "pagePrev", 0, on: false, size: 17, enabled: page > 0)
+                    write(g, "\(min(max(0, page), pages - 1) + 1) / \(pages)", Self.r(Self.rx + 278, 182, 56, 27), 12.5, muted, bold: true)
+                    btn(g, Self.r(Self.rx + 336, 182, 30, 28), "›", "pageNext", 0, on: false, size: 17, enabled: page < pages - 1)
                 }
                 btn(g, Self.r(Self.rx + 370, 182, 88, 28), loc.randomCoat, "random", 0, on: false, size: 12)
                 btn(g, Self.r(Self.rx + 464, 182, 85, 28), t("装扮 ›", "Style ›"), "lookEdit", 0, on: false, size: 12)
-            } else if family != 0 {
-                btn(g, Self.r(Self.rx + 421, 181, 32, 29), "‹", "page", 0, on: page == 0, size: 17)
-                write(g, "\(page + 1)  /  2", Self.r(Self.rx + 454, 182, 60, 27), 12.5, muted, bold: true)
-                btn(g, Self.r(Self.rx + 517, 181, 32, 29), "›", "page", 1, on: page == 1, size: 17)
+            } else if family == 1 {
+                let p1 = max(0, min(1, page))
+                btn(g, Self.r(Self.rx + 421, 181, 32, 29), "‹", "page", 0, on: false, size: 17, enabled: p1 > 0)
+                write(g, "\(p1 + 1)  /  2", Self.r(Self.rx + 454, 182, 60, 27), 12.5, muted, bold: true)
+                btn(g, Self.r(Self.rx + 517, 181, 32, 29), "›", "page", 1, on: false, size: 17, enabled: p1 < 1)
             }
             if family == 0 {
                 if editingLook {
@@ -73,9 +76,10 @@ extension StudioWindow {
         bar(g, Self.r(Self.rx + 48, 589, 226, 38), loc.sizes, selection.size, "size", 12.5)
         if selection.isFigure {
             write(g, words.place, Self.r(Self.rx + 310, 589, 73, 38), 13, muted, bold: true, left: true)
+            let spotIdx = selection.spot + 1
             let text = selection.spot == 4
                 ? "F2   \(Int(selection.pin.x.rounded())), \(Int(selection.pin.y.rounded()))"
-                : words.scenes[selection.spot + 1]
+                : (spotIdx >= 0 && spotIdx < words.scenes.count ? words.scenes[spotIdx] : "")
             let box = Self.r(Self.rx + 385, 590, 164, 36)
             btn(g, box, text + "    ▾", "place", 0, on: places || selection.isFixed, size: 12.5)
             if places {
@@ -109,16 +113,24 @@ extension StudioWindow {
     func grid(_ g: CGContext, columns: Int, total: Int, first: Int, top: CGFloat, height: CGFloat, gap: CGFloat) {
         let gallery = filteredIds()
         let pages = max(1, (gallery.count + 14) / 15)
-        let safePage = family == 0 ? max(0, min(page, pages - 1)) : page
-        let start = family == 0 ? safePage * 15 : 0
-        let totalCount = family == 0 ? gallery.count : total
-        let shown = family == 0 ? max(0, min(15, totalCount - start)) : totalCount
+        let safePage = family == 0 ? max(0, min(page, pages - 1)) : max(0, min(page, 1))
+        let start = family == 0 ? safePage * 15 : (family == 1 ? safePage * 12 : 0)
+        let posLimit = family == 2 ? 16 : Pocket.Shelf.sproutCount
+        let totalCount = family == 0 ? gallery.count : (family == 1 ? (safePage == 1 ? 11 : 12) : total)
+        let shown = family == 0 ? max(0, min(15, totalCount - start)) : max(0, min(totalCount, posLimit - start))
         for i in 0..<shown {
             // Give the last row the full width for long, localized names.
             let across = family == 0 ? min(columns, shown - i + i % columns) : columns
             let width = (Self.rw - CGFloat(across - 1) * gap) / CGFloat(across)
             var card = selection
-            card.id = family == 0 ? gallery[start + i] : Pocket.Shelf.idAt(balls: family == 2, position: first + i)
+            let cellId: Int
+            if family == 0 {
+                guard start + i < gallery.count else { continue }
+                cellId = gallery[start + i]
+            } else {
+                cellId = Pocket.Shelf.idAt(balls: family == 2, position: max(0, first) + i)
+            }
+            card.id = cellId
             let selected = selection.id == card.id
             let hover = isHover("role", card.id)
             let tile = Self.r(
@@ -161,7 +173,8 @@ extension StudioWindow {
         check(g, box.maxX - 19, box.minY + 20)
         write(g, words.mouse, Self.r(Self.rx, 325, 340, 29), 14, ink, bold: true, left: true)
         for i in 0..<4 {
-            gestureCard(g, i, words.duetNotes[i], i == 2 ? 3 : (i == 3 ? 2 : i), 364, 62)
+            let note = i < words.duetNotes.count ? words.duetNotes[i] : ""
+            gestureCard(g, i, note, i == 2 ? 3 : (i == 3 ? 2 : i), 364, 62)
         }
         btn(g, Self.r(Self.rx, 514, 269, 46), words.moves[8], "move", 8, on: true, size: 14)
         btn(g, Self.r(Self.rx + 279, 514, 270, 46), words.moves[9], "move", 9, on: false, size: 14)
@@ -175,7 +188,7 @@ extension StudioWindow {
         addZone(menuPanel, "none", 0)
         write(g, words.place, Self.r(menuPanel.minX + 18, 379, 300, 25), 13, ink, bold: true, left: true)
         let labels = words.scenes
-        for n in 0..<5 {
+        for n in 0..<min(5, labels.count) {
             let m = n == 0 ? 0 : (n - 1)
             let tile: CGRect = n == 0
                 ? Self.r(menuPanel.minX + 16, 410, 335, 31)
@@ -183,7 +196,7 @@ extension StudioWindow {
             btn(g, tile, labels[n], "spot", n - 1, on: selection.spot == n - 1, size: 12)
         }
         write(g, words.positionTip, Self.r(menuPanel.minX + 14, 520, 339, 24), 11.5, muted)
-        write(g, labels[5] + "    F2", Self.r(menuPanel.minX + 14, 543, 339, 24), 12.5, accentInk, bold: true)
+        write(g, (labels.count > 5 ? labels[5] : "") + "    F2", Self.r(menuPanel.minX + 14, 543, 339, 24), 12.5, accentInk, bold: true)
     }
 
     func flag(_ g: CGContext, _ y: CGFloat, _ label: String, _ tag: String, _ on: Bool) {
@@ -232,7 +245,7 @@ extension StudioWindow {
             } else {
                 write(g, "+", icon, 21, accentInk, bold: true)
             }
-            var title = isImport ? loc.cursorImport : loc.cursors[i]
+            var title = isImport ? loc.cursorImport : (i < loc.cursors.count ? loc.cursors[i] : "")
             if i == CursorToys.custom && !current.customCursorPath.isEmpty {
                 let stem = URL(fileURLWithPath: current.customCursorPath).deletingPathExtension().lastPathComponent
                 if !stem.isEmpty { title = stem }
@@ -256,7 +269,7 @@ extension StudioWindow {
         Self.fillRound(g, box, 12, hover ? peach : soft, hover ? accent : line, 1)
         let pill = Self.r(box.minX + 11, box.minY + height * 0.5 - 13, 74, 26)
         Self.fillRound(g, pill, 8, panel, .clear, 0)
-        write(g, words.keys[i], pill, 11.5, muted, bold: true)
+        write(g, i < words.keys.count ? words.keys[i] : "", pill, 11.5, muted, bold: true)
         write(g, title, Self.r(box.minX + 89, box.minY, 175, height), 13, hover ? accentInk : ink, bold: true)
         addZone(box, tag, key)
     }
@@ -265,7 +278,7 @@ extension StudioWindow {
         write(g, words.mouse + "    ·    " + words.name(selection), Self.r(Self.rx, 140, Self.rw, 36), 15, ink, bold: true, left: true)
         for i in 0..<4 {
             let key = family == 0 ? (4 + i) : (i == 2 ? (selection.isGroup ? 4 : 3) : (i == 3 ? 2 : i))
-            let title = family == 0 ? petAction(key) : (family == 3 ? words.duetNotes[i] : words.moves[key])
+            let title = family == 0 ? petAction(key) : (family == 3 ? (i < words.duetNotes.count ? words.duetNotes[i] : "") : (key >= 0 && key < words.moves.count ? words.moves[key] : ""))
             gestureCard(g, i, title, key, 184, 60)
         }
         write(g, words.gestures, Self.r(Self.rx, 327, Self.rw, 32), 14, ink, bold: true, left: true)
@@ -313,7 +326,7 @@ extension StudioWindow {
 
     func options(_ g: CGContext) {
         let ql = Quips.labels(current.lang)
-        write(g, words.audio + "   ·   " + words.families[family], Self.r(Self.rx, 138, Self.rw - 185, 32), 15, ink, bold: true, left: true)
+        write(g, words.audio + "   ·   " + (family >= 0 && family < words.families.count ? words.families[family] : words.families.first ?? ""), Self.r(Self.rx, 138, Self.rw - 185, 32), 15, ink, bold: true, left: true)
         btn(g, Self.r(Self.rx + 379, 139, 170, 32), book.muted ? words.soundOn : words.muteAll, "mute", 0, on: book.muted, size: 12.5)
         bar(g, Self.r(Self.rx, 178, Self.rw, 40), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12.5)
         write(g, words.soundTip, Self.r(Self.rx, 220, Self.rw, 23), 11.5, muted, bold: false, left: true)

@@ -1701,6 +1701,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             print("PASS: typing companion mode — kitten plays \(seenTypingPlay.sorted()) above the cursor (min text clearance \(Int(minTextClearance.rounded()))pt, anchor error \(Int(maxAnchorError.rounded()))px) and returns after keyboard idles")
             print("PASS: random quips — 100 built-in lines, one phrase per Return, file round-trip, empty list restores defaults")
+            try StudioAndMotionChecks.verify()
             return 0
         } catch {
             fputs("TEST FAILED: \(error)\n", stderr)

@@ -125,7 +125,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var actionEnd: Double = 0
     var activeExpression: Int = 10
 
-    var selection: Partner { drafts[family] }
+    var selection: Partner { drafts[max(0, min(drafts.count - 1, family))] }
     var book: Roster {
         if let b = current.book { return b }
         let b = Roster()
@@ -444,6 +444,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func selectFamily(_ id: Int) {
+        guard id >= 0 && id <= 3 else { return }
         if id != 0 && !current.artReady { return }
         family = id
         editingLook = false
@@ -452,7 +453,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         if id == 0 {
             page = filteredIds().firstIndex(of: selection.id).map { $0 / 15 } ?? 0
         } else {
-            page = id == 1 ? Pocket.Shelf.indexOf(selection.id) / 12 : 0
+            page = id == 1 ? max(0, min(1, Pocket.Shelf.indexOf(selection.id) / 12)) : 0
         }
         resetStage()
     }
@@ -502,6 +503,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func stepPreview(_ dt: Double) {
+        guard dt.isFinite && dt > 0 else { return }
+        let dt = min(dt, 0.1)
         now += dt
         if now > actionEnd && (!currentActionLabel.isEmpty || activeExpression != 10) {
             currentActionLabel = ""
@@ -524,7 +527,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
                 demo: queuedPreviewDemo
             )
             queuedPreviewDemo = ""
-            previewKitten.step(f)
+            var vf = f
+            vf.resident = selection.id
+            previewKitten.step(vf)
             onPreviewSound?(previewKitten, selection.id)
         } else {
             let point = Pocket.Vec(Double(stagePointer.x), Double(stagePointer.y))
@@ -543,7 +548,8 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func petAction(_ key: Int) -> String {
-        return key == 3 && selection.id == Cat.redPanda ? words.chirp : loc.studioActions[key]
+        let actions = loc.studioActions
+        return key == 3 && selection.id == Cat.redPanda ? words.chirp : (actions.indices.contains(key) ? actions[key] : "")
     }
 
     func badge(_ name: String, _ seconds: Double) {
@@ -553,6 +559,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func doCat(_ i: Int) {
+        guard i >= 0 && i <= 12 else { return }
         queuedPreviewDemo = i == 12 ? "swats3" : Self.actionKeys[i]
         let label = i == 12 ? loc.quickChips[2] : petAction(i)
         let dur: Double = i == 10 ? 4.1 : ((i == 0 || i == 1 || (i >= 8 && i < 12)) ? 2.55 : 1.2)
@@ -560,12 +567,13 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func doFigure(_ key: Int) {
+        guard key >= 0 && key < words.moves.count else { return }
         if stageReset { stepPreview(0.016) }
         if family == 0 { return }
         let direction = Double(stagePointer.x) < Double(stage.width) * 0.5 ? -1 : 1
         cast.demo(key, direction)
         activeExpression = (key == 6 || key == 7) ? key : 10
-        let label = key == 10 ? "" : words.moves[key]
+        let label = key == 10 ? "" : (key >= 0 && key < words.moves.count ? words.moves[key] : "")
         let dur: Double = key == 8 ? 6.25 : (key == 4 ? 1.9 : (key == 5 ? 2.75 : 1.18))
         badge(label, dur)
     }
@@ -579,14 +587,19 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     }
 
     func chooseId(_ id: Int) {
+        guard family >= 0 && family < drafts.count else { return }
         if family == 3 { return }
+        var candidate = drafts[family]
+        candidate.id = id
+        guard candidate.isValid else { return }
         drafts[family].id = id
         editingLook = false
         colorPart = 0
         if family == 0 {
-            page = filteredIds().firstIndex(of: id).map { $0 / 15 } ?? 0
+            let ids = filteredIds()
+            page = ids.firstIndex(of: id).map { max(0, $0 / 15) } ?? 0
         } else if family == 1 {
-            page = Pocket.Shelf.indexOf(id) / 12
+            page = max(0, min(1, Pocket.Shelf.indexOf(id) / 12))
         }
         resetStage()
     }
@@ -765,18 +778,16 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         if activeTab == 0 {
             // PageUp (116) / PageDown (121)
             if keyCode == 116 || keyCode == 121 {
-                if family == 1 {
-                    page = 1 - page
-                    invalidate()
-                }
+                dispatch(keyCode == 116 ? "pagePrev" : "pageNext", 0)
                 return true
             }
             // Left (123), Right (124), Down (125), Up (126)
             if keyCode == 123 || keyCode == 124 || keyCode == 125 || keyCode == 126 {
                 if family == 3 { return true }
                 if family == 0 {
-                    let ids = AnimalBook.galleryIds
+                    let ids = filteredIds().isEmpty ? AnimalBook.galleryIds : filteredIds()
                     let total = ids.count
+                    guard total > 0 else { return true }
                     let step = keyCode == 123 ? -1 : keyCode == 124 ? 1 : keyCode == 126 ? -5 : 5
                     let cur = ids.firstIndex(of: selection.id) ?? 0
                     let next = ids[max(0, min(total - 1, cur + step))]
@@ -813,13 +824,16 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         invalidate()
     }
 
+    var lookIndexValid: Bool { return selection.id >= 0 && selection.id < Outfits.saved.count }
+
     func resetLook() {
-        guard selection.id < Outfits.saved.count else { return }
+        guard lookIndexValid else { return }
         Outfits.saved[selection.id] = PetLook.original(selection.id)
         changedLook()
     }
 
     func dispatch(_ tag: String, _ idx: Int) {
+        StudioBreadcrumb.record("\(tag):\(idx) family=\(family) page=\(page) tab=\(activeTab)")
         switch tag {
         case "stage", "none":
             return
@@ -841,23 +855,33 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "quit":
             onQuitRequested?()
         case "tab":
+            guard idx >= 0 && idx < 4 else { return }
             activeTab = idx
             places = false
             invalidate()
         case "family":
             selectFamily(idx)
         case "page":
-            page = idx
+            if family == 1 {
+                page = max(0, min(1, idx))
+            } else if family == 0 {
+                let pages = max(1, (filteredIds().count + 14) / 15)
+                page = max(0, min(pages - 1, idx))
+            }
             invalidate()
         case "pagePrev":
-            if family == 0 { page = max(0, page - 1); invalidate() }
+            if family == 0 || family == 1 {
+                page = max(0, page - 1)
+                invalidate()
+            }
         case "pageNext":
-            if family == 0 {
-                let pages = max(1, (filteredIds().count + 14) / 15)
-                page = min(pages - 1, page + 1)
+            if family == 0 || family == 1 {
+                let pages = family == 1 ? 2 : max(1, (filteredIds().count + 14) / 15)
+                page = min(pages - 1, max(0, page) + 1)
                 invalidate()
             }
         case "groupPick":
+            guard family == 0, idx >= 0 && idx <= AnimalBook.companionGroups.count else { return }
             groupFilter = idx == 0 ? -1 : idx - 1
             page = 0
             let ids = filteredIds()
@@ -879,40 +903,42 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             previewCat = nil
             invalidate()
         case "lookTab":
+            guard idx >= 0 && idx < 3 else { return }
             lookTab = idx
             if lookTab == 2 { resetLook() }
             invalidate()
         case "lookPrint":
-            if let p = PrintType(rawValue: idx), selection.id < Outfits.saved.count,
+            if let p = PrintType(rawValue: idx), lookIndexValid,
                AnimalBook.patterns(selection.id).contains(p) {
                 Outfits.saved[selection.id].printType = p
                 changedLook()
             }
         case "lookPart":
+            guard idx >= 0 && idx < 9 else { return }
             colorPart = idx
             invalidate()
         case "lookPaint":
-            if selection.id < Outfits.saved.count, idx >= 0, idx < Self.swatches.count {
+            if lookIndexValid, colorPart >= 0 && colorPart < 9, idx >= 0, idx < Self.swatches.count {
                 Outfits.saved[selection.id][colorPart] = 0xff000000 | Self.swatches[idx]
                 changedLook()
             }
         case "lookDefault":
-            if selection.id < Outfits.saved.count, colorPart < 6 || colorPart == 8 {
+            if lookIndexValid, colorPart >= 0 && (colorPart < 6 || colorPart == 8) {
                 Outfits.saved[selection.id][colorPart] = 0
                 changedLook()
             }
         case "lookHat":
-            if selection.id < Outfits.saved.count, let h = HatType(rawValue: idx) {
+            if lookIndexValid, let h = HatType(rawValue: idx) {
                 Outfits.saved[selection.id].hat = h
                 changedLook()
             }
         case "lookNeck":
-            if selection.id < Outfits.saved.count, let c = CollarType(rawValue: idx) {
+            if lookIndexValid, let c = CollarType(rawValue: idx) {
                 Outfits.saved[selection.id].collar = c
                 changedLook()
             }
         case "lookLong":
-            if selection.id < Outfits.saved.count {
+            if lookIndexValid {
                 Outfits.saved[selection.id].long = idx == 1
                 changedLook()
             }
@@ -923,12 +949,14 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             if ids[k] == selection.id { k = (k + 1) % total }
             chooseId(ids[k])
         case "size":
+            guard idx >= 0 && idx < loc.sizes.count else { return }
             drafts[family].size = idx
             resetStage()
         case "place":
             places.toggle()
             invalidate()
         case "spot":
+            guard idx >= -1 && idx <= 4 else { return }
             if idx != 4 {
                 drafts[family].spot = idx
                 if idx >= 0 {
@@ -943,6 +971,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "move":
             doFigure(idx)
         case "cursor":
+            guard idx >= 0 else { return }
             if idx == CursorToys.custom && current.customCursorPath.isEmpty {
                 onCustomCursorRequested?()
             } else {
@@ -969,12 +998,14 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         case "editQuips":
             onEditQuipsRequested?()
         case "vol":
+            guard idx >= 0 && idx < Self.volLevels.count else { return }
             onVolumePicked?(idx)
         case "yarn":
             onYarnToggled?()
         case "captureHide":
             onCaptureHideToggled?()
         case "lang":
+            guard idx >= 0 && idx < AppLocale.count else { return }
             onLangPicked?(idx)
         default:
             break

@@ -54,6 +54,10 @@ final class Kitten {
     var step: Double = 0
     var action: String = "idle"
     var restRight: Bool = false
+    private var residentId: Int = 0
+    private var greetSeated: Bool = false
+    private var greetFrom: Double = 0
+    private var greetTurn: Double = 0
 
     // Pair/duet mode stored properties (used by Together extension)
     var pairLook: Double = 0
@@ -177,10 +181,18 @@ final class Kitten {
         standing = false; fastWake = false; pouncePreview = false; jumpLaunched = false
         petWasSitting = false; approachActive = false; approachWillPounce = false
         idleQuirkTried = false; idleQuirkPlaying = false; ball = false; voice = false
+        greetSeated = false; greetFrom = 0; greetTurn = 0
         let idlePose = Moves.idle(0)
         previous = idlePose
         pose = idlePose
         body = idlePose
+        if let species = AnimalBook.get(residentId) {
+            var restPose = idlePose
+            SpeciesMotion.expression(species, &restPose, state: "idle", t: 0, jump: 0)
+            previous = restPose
+            pose = restPose
+            body = restPose
+        }
         initialized = true
     }
 
@@ -194,6 +206,12 @@ final class Kitten {
         if action == next && !replay { return }
         if Kitten.orientedRest(next) && !Kitten.orientedRest(action) {
             restRight = path.yaw > 0.06
+        }
+        if AnimalBook.rig(residentId) == Cat.redPanda && next == "purr360" {
+            greetFrom = path.yaw
+            restRight = Ease.delta(greetFrom) > 0.06
+            greetSeated = abs(body.cradle.x) > 0.62 && abs(Ease.delta(greetFrom)) < 1.1
+            greetTurn = greetSeated ? 0 : Ease.delta((restRight ? 0.34 : -0.34) - greetFrom)
         }
         let gaitShift = (action == "walk" && next == "run") || (action == "run" && next == "walk")
         if gaitShift {
@@ -366,7 +384,10 @@ final class Kitten {
     private func gait(_ dt: Double, _ run: Bool) -> Posture {
         let isDemo = manual == "walk" || manual == "run"
         let g = isDemo ? (run ? 1.0 : 0.0) : gaitMix
-        let length = Ease.mix(40, 100, g)
+        let isPanda = AnimalBook.rig(residentId) == Cat.redPanda
+        var length = Ease.mix(40, 100, g)
+        if isPanda { length *= Ease.mix(0.90, 0.96, g) }
+        if let species = AnimalBook.get(residentId) { length = Ease.mix(species.step, species.dash, g) }
         let target = length * Ease.mix(2.4, 2.9, g)
         let sinYaw = sin(path.yaw)
         let stretch = isDemo ? 1.0 : Ease.bound(path.speed / target, 1, Ease.mix(1.22, 1.32, g) + 0.42 * pow(sinYaw, 4))
@@ -376,7 +397,12 @@ final class Kitten {
         let maxRate = Ease.mix(3.6, 4.6, g)
         rate = Ease.bound(rate, minRate, maxRate)
         stride = Ease.fraction(stride + dt * rate)
-        return Moves.locomotion(g, stride, length * stretch)
+        var moving = Moves.locomotion(g, stride, length * stretch)
+        if AnimalBook.rig(residentId) == Cat.redPanda { PandaMotion.travel(&moving, stride, g) }
+        if let species = AnimalBook.get(residentId) {
+            SpeciesMotion.travel(species, &moving, phase: stride, gallop: g, length: length * stretch)
+        }
+        return moving
     }
 
     private func tap(_ button: Int, _ dt: Double) {
@@ -423,9 +449,15 @@ final class Kitten {
         let prior = p
         let t = hit != 0 ? 0.4 : swatTime
         Moves.swat(&p, paw: paw, t: t, facing: path.yaw, moving: weight)
+        let creature = AnimalBook.get(residentId)
+        let mapped = creature != nil && SpeciesMotion.usesOwnStrike(creature!)
+        if let creature = creature, mapped {
+            SpeciesMotion.swipe(creature, &p, before: prior, paw: paw, t: t)
+        }
+        if AnimalBook.rig(residentId) == Cat.redPanda { PandaMotion.clearCheeks(&p, paw, t) }
         // In a burst the paws alternate faster than the heavy torso can
         // follow. Stay low between beats but keep the full contact timing.
-        if lastPaw != 0 {
+        if lastPaw != 0 && !mapped {
             let quick = Ease.ramp(tempo, 1.45, 3.3) * Ease.ramp(t, 0.96, 0.52)
             if quick > 0 {
                 p.head = V.mix(p.head, prior.head - V.Y * 7, 0.62 * quick)
@@ -442,7 +474,8 @@ final class Kitten {
         // Close larger gaps with a short, planted step instead of stretching
         // the foreleg. The pad sits 1.8 units beyond the wrist on the ground.
         let scale = sqrt(p.scale)
-        let contact = forward * 41.8 + side * (paw == 3 ? 0 : (paw == 1 ? 5 : -5))
+        let reachDist = (mapped && creature != nil) ? SpeciesMotion.reach(creature!) : 41.8
+        let contact = forward * reachDist + side * (paw == 3 ? 0 : (paw == 1 ? 5 : -5))
         let delta = point - path.center - contact / scale
         let gap = delta.length
         if gap > 8 {
@@ -646,7 +679,10 @@ final class Kitten {
         }
         if (action == "spinFall" && age >= 3.6) ||
             (action == "purr360" && (age >= 2.6 || Pursuit.visible(point - centerOfPlay) > 175 || f.press != 0 || f.grab)) {
-            change("idle", 0.18)
+            let settledHug = AnimalBook.rig(f.resident) == Cat.redPanda && action == "purr360" && age >= 2.6 &&
+                !eventNow && visibleGap < 96
+            change(settledHug ? "sit" : "idle", 0.18)
+            if settledHug { rest = 1.6; restAnchor = point; standing = true }
             playing = false
             releaseTime = 0.25
         }
@@ -859,7 +895,12 @@ final class Kitten {
             pursuer = Kitten.plane(shakes.middle, unit)
         }
         releaseTime = max(0, releaseTime - dt)
-        let holdStill = action == "spinFall" || pouncing || petting || startling || rising || waking ||
+        let hug = AnimalBook.rig(f.resident) == Cat.redPanda && action == "purr360"
+        if hug {
+            let turn = Ease.ramp(age + dt, 0, PandaMotion.turnTime(greetTurn))
+            path.landAt(path.center, facing: greetFrom + greetTurn * turn, carryVel: .zero)
+        }
+        let holdStill = hug || action == "spinFall" || pouncing || petting || startling || rising || waking ||
             (!path.pivoting && watching && !eventNow && paw == 0 && calling < 0)
         path.follow(pursuer, lead: brake ? .zero : path.velocity, dt: dt, freeze: holdStill, brake: brake, fastReturn: releaseTime > 0)
         if playing || pouncing || petting || startling || rising || action == "roll" || (!manual.isEmpty && manual != "stretch") {
@@ -969,7 +1010,7 @@ final class Kitten {
         case "roll":
             return Moves.roll(rollPhase)
         case "purr360":
-            return Moves.purr(Ease.limit(age / 2.6))
+            return AnimalBook.rig(residentId) == Cat.redPanda ? PandaMotion.hug(age, greetTurn, greetSeated) : Moves.purr(Ease.limit(age / 2.6))
         case "spinFall":
             return Moves.stumble(Ease.limit(age / 3.6))
         case "wash":
@@ -1145,8 +1186,9 @@ final class Kitten {
     }
 
     func step(_ input: FrameInput) {
+        residentId = input.resident
         var f = input
-        var dt = Ease.bound(f.dt, 0.001, 0.06)
+        var dt = f.dt.isFinite ? Ease.bound(f.dt, 0.001, 0.06) : (1.0 / 60.0)
         let unit = f.unit > 0 ? f.unit : 1
         let pixels = V(f.x, 0, f.y)
         let point = Kitten.plane(pixels, unit)
@@ -1158,13 +1200,24 @@ final class Kitten {
         activeToy = (!f.fastRest && f.toyReaction) ? f.toy : Kitten.toyDefault
         path.observe(point, time: f.time)
         prepareDemo(&f)
+        if AnimalBook.rig(f.resident) == Cat.redPanda && action == "purr360" && (f.press != 0 || f.scroll != 0 || f.volume != 0 || f.grab) {
+            change("idle", 0.135)
+            shakes.clear(pixels, f.time)
+        }
         direct(&f, pixels, point, dt)
         let before = age
         age += dt
         if path.screenSpeed < 12 { stillTime += dt } else { stillTime = 0 }
 
         var target = basePose(dt)
-        if restRight && Kitten.orientedRest(action) { target = target.mirror() }
+        let species = AnimalBook.get(f.resident)
+        let panda = AnimalBook.rig(f.resident) == Cat.redPanda
+        if let species = species {
+            SpeciesMotion.expression(species, &target, state: action, t: age,
+                jump: action == "pounce" ? Ease.limit(age / max(0.1, jumpDuration)) : 0)
+        }
+        if panda { PandaMotion.atRest(&target, action, age, restRight) }
+        if restRight && (Kitten.orientedRest(action) || (panda && action == "purr360")) { target = target.mirror() }
         let t = blend > 0 ? Ease.smooth(age / blend) : 1
         // Fold in from the base of the tail after the head has tucked.
         // Uncurl it last on landing, with the feet already taking weight.
@@ -1197,13 +1250,16 @@ final class Kitten {
             // draw the paws underneath, and extend them before touchdown.
             let u = Ease.limit(age / 0.29)
             let hop = sin(Double.pi * u)
-            body = Posture.mix(previous, Moves.idle(0), Ease.ramp(u, 0.04, 0.96), Ease.ramp(u, 0.15, 1))
+            var awake = Moves.idle(0)
+            if let species = species { SpeciesMotion.expression(species, &awake, state: "idle", t: 0, jump: 0) }
+            body = Posture.mix(previous, awake, Ease.ramp(u, 0.04, 0.96), Ease.ramp(u, 0.15, 1))
             body.snooze = 0
             body.open = Ease.mix(previous.open, 1, Ease.ramp(u, 0, 0.31))
-            body.offset.y += 9 * hop
-            body.head.y += 5 * Ease.pulse(u, 0.26, 0.26)
-            body.fl.y += 5.5 * hop
-            body.fr.y += 4 * hop
+            let up = species.map { SpeciesMotion.wakeLift($0) } ?? 1
+            body.offset.y += 9 * hop * up
+            body.head.y += (3 + 2 * up) * Ease.pulse(u, 0.26, 0.26)
+            body.fl.y += 5.5 * hop * up
+            body.fr.y += 4 * hop * up
             body.earL += 0.24 * hop
             body.earR += 0.18 * hop
             body.spark = hop
@@ -1236,21 +1292,26 @@ final class Kitten {
             strike(&p, point, Ease.ramp(path.speed, 25, 160))
         }
         if calling >= 0 {
-            Moves.call(&p, age: calling, volume: volume)
+            SpeciesMotion.reply(species, &p, calling, volume)
         }
         if hold > 0 {
-            Moves.carry(&p, time: heldTime, weight: Ease.smooth(hold))
+            SpeciesMotion.play(species, &p, heldTime, Ease.smooth(hold))
         }
 
         enliven(&p, dt)
 
-        let stationary = action == "idle" || action == "sit" || action == "loading" || action == "pet"
-        let lifted = !nextDemo.isEmpty || action == "knead" || action == "roll" || action == "purr360" ||
+        var stationary = action == "idle" || action == "sit" || action == "loading" || action == "pet"
+        var lifted = !nextDemo.isEmpty || action == "knead" || action == "roll" || action == "purr360" ||
             action == "spinFall" || action == "pounce" || action == "sleep" || action == "lieDown" ||
             action == "wake" || action == "wash" || action == "earScratch" || action == "peekBug" ||
             action == "startle"
-        feet.plant(&p, path: path, dt: dt, swat: paw, stationary: stationary, lifted: lifted, carry: hold)
-        if paw == 1 || paw == 2 {
+        if panda && action == "purr360" { stationary = true; lifted = false }
+        let ownContacts = species.map { SpeciesMotion.usesOwnStrike($0) } ?? false
+        if let species = species { SpeciesMotion.protectContacts(species, &p, action) }
+        if species == nil || !(species!.gait == .slither || SpeciesMotion.flying(species!, p)) {
+            feet.plant(&p, path: path, dt: dt, swat: paw, stationary: stationary, lifted: lifted, carry: hold)
+        }
+        if (paw == 1 || paw == 2) && !ownContacts {
             // A second hit can start while the supporting paw is still
             // returning from a previous stroke. Let it bear weight first.
             let support = 2 - paw
@@ -1260,16 +1321,6 @@ final class Kitten {
         }
 
         p.yaw += path.yaw
-        if let creature = AnimalBook.get(f.resident) {
-            if action == "walk" || action == "run" {
-                let g = manual == "walk" || manual == "run" ? (action == "run" ? 1.0 : 0.0) : gaitMix
-                let replaced = AnimalLocomotion.travel(creature, &p, phase: stride, gallop: g, length: Ease.mix(40, 100, g))
-                if !replaced { SpeciesMotion.apply(creature, state: action, age: age, time: f.time, &p) }
-            } else {
-                AnimalLocomotion.expression(creature, &p, state: action, t: age)
-                SpeciesMotion.apply(creature, state: action, age: age, time: f.time, &p)
-            }
-        }
         pose = p
 
         if action == "spinFall" || action == "purr360" || action == "roll" || action == "pounce" || action == "pet" || action == "startle" {

@@ -9,6 +9,8 @@ final class Words {
 
     private func T(_ text: String) -> String {
         let parts = text.split(separator: "|", omittingEmptySubsequences: false)
+        guard !parts.isEmpty else { return "" }
+        guard lang >= 0 && lang < parts.count else { return String(parts.last!) }
         return String(parts[lang])
     }
 
@@ -89,7 +91,13 @@ final class Words {
     ]
 
     func name(_ p: Partner) -> String {
-        if p.kind == Partner.cat { return AppLocale.get(lang).coats[p.id] }
-        return p.isDuo ? pairTitle : Words.localLabels[lang][p.id]
+        let coats = AppLocale.get(lang).coats
+        if p.kind == Partner.cat {
+            return (p.id >= 0 && p.id < coats.count) ? coats[p.id] : (coats.first ?? "")
+        }
+        if p.isDuo { return pairTitle }
+        guard lang >= 0 && lang < Words.localLabels.count else { return "" }
+        let labels = Words.localLabels[lang]
+        return (p.id >= 0 && p.id < labels.count) ? labels[p.id] : ""
     }
 }

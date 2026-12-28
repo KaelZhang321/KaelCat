@@ -82,6 +82,7 @@ extension Cat {
     }
 
     func round(_ center: V, _ size: Double, _ part: Int) {
+        guard center.x.isFinite && center.y.isFinite && center.z.isFinite && size.isFinite && size > 0 else { return }
         let y = center.dot(Axes.camera.up) - p.offset.y
         if y < size - 0.3 && part < Self.tailPart {
             let fraction = Ease.bound(y / size, 0.24, 1.0)
@@ -125,6 +126,7 @@ extension Cat {
     }
 
     func span(_ center: V, _ r: Float, _ part: Int, _ xx: Float, _ yy: Float, _ xy: Float, _ zx: Float, _ zy: Float, _ zz: Float) {
+        guard center.x.isFinite && center.y.isFinite && center.z.isFinite && r.isFinite && r > 0, xx.isFinite, yy.isFinite, xy.isFinite, xx > 0 else { return }
         let fsamples = Float(samples)
         let cx = Float((center.x + Double(Self.x0)) * Double(samples) - 0.5)
         let cy = Float((center.y + Double(Self.y0)) * Double(samples) - 0.5)
@@ -274,7 +276,7 @@ extension Cat {
         ry: Float,
         maxAlpha: Int
     ) {
-        if rx < 1.0 || ry < 1.0 || maxAlpha <= 0 { return }
+        guard cx.isFinite, cy.isFinite, rx.isFinite, ry.isFinite, rx >= 1.0, ry >= 1.0, maxAlpha > 0 else { return }
         let x0 = max(0, Int(floorf(cx - rx)))
         let x1 = min(width - 1, Int(ceilf(cx + rx)))
         let y0 = max(0, Int(floorf(cy - ry)))

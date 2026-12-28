@@ -160,9 +160,15 @@ extension StudioWindow {
         _ id: Int,
         on: Bool = false,
         size: CGFloat = 13,
-        flat: Bool = false
+        flat: Bool = false,
+        enabled: Bool = true
     ) {
-        let hover = isHover(tag, id)
+        let hover = enabled && isHover(tag, id)
+        if !enabled {
+            Self.fillRound(g, rect, 9, panel, line, 1.0)
+            write(g, label, rect, size, muted)
+            return
+        }
         if on || hover || !flat {
             Self.fillRound(
                 g,

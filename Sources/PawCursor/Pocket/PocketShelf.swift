@@ -22,8 +22,9 @@ extension Pocket {
         }
 
         static func idAt(balls: Bool, position: Int) -> Int {
-            precondition(position >= 0 && position < (balls ? 16 : sproutCount), "Shelf.idAt position out of range: \(position)")
-            return balls ? Wardrobe.firstBall + position : (position < 2 ? position : position + 2)
+            let limit = balls ? 16 : sproutCount
+            let pos = max(0, min(limit - 1, position))
+            return balls ? Wardrobe.firstBall + pos : (pos < 2 ? pos : pos + 2)
         }
 
         static func indexOf(_ id: Int) -> Int {
@@ -101,7 +102,7 @@ extension Pocket {
 
         // scale specifies the extent of one square cell, centered on (x,y).
         static func paint(_ g: CGContext, id: Int, x: Double, y: Double, scale: Double) {
-            precondition(id >= 0 && id < count, "Shelf.paint id out of range: \(id)")
+            guard id >= 0 && id < count else { return }
             if scale <= 0 { return }
             guard let atlas = ensure() else { return }
             if id == allFive {

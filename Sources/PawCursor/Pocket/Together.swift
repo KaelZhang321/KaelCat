@@ -29,6 +29,7 @@ extension Kitten {
         _ cue: Pocket.Cue,
         _ asleep: Bool
     ) {
+        guard rawDt.isFinite && rawDt > 0 else { return }
         let dt = min(0.06, rawDt)
         step += dt
         let here = path.center
@@ -289,6 +290,7 @@ final class Together {
     }
 
     func step(_ dt: Double) {
+        guard dt.isFinite && dt > 0 else { return }
         let a = scene.actor(0)
         let b = a.foot * (1.0 / unit)
         var aimX = b.x - Double(laneDir) * Together.gap

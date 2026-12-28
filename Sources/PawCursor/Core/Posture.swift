@@ -261,6 +261,7 @@ struct Posture {
         p.spreadL = spreadR; p.spreadR = spreadL
         p.tailSide = -tailSide; p.hook = -hook; p.ripple = -ripple; p.tiltTip = -tiltTip
         p.gazeX = -gazeX
+        p.cradle.x = -p.cradle.x
         p.slapL = slapR; p.slapR = slapL
         return p
     }
@@ -283,6 +284,7 @@ struct Posture {
         a.fr = V.mix(a.fr, b.fr, t)
         a.bl = V.mix(a.bl, b.bl, t)
         a.br = V.mix(a.br, b.br, t)
+        a.cradle = V.mix(a.cradle, b.cradle, t)
         a.yaw = Ease.mix(a.yaw, b.yaw, t)
         a.pitch = Ease.mix(a.pitch, b.pitch, t)
         a.roll = Ease.mix(a.roll, b.roll, t)

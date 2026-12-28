@@ -202,8 +202,8 @@ extension Pocket {
         }
 
         // All drawing occurs on the same UI thread. Inflate only the currently requested figures.
-        static func get(_ id: Int) -> Figure {
-            precondition(id >= 0 && id < group, "Wardrobe.get id out of range: \(id)")
+        static func get(_ idIn: Int) -> Figure {
+            let id = max(0, min(group - 1, idIn))
             if figures[id] == nil {
                 do {
                     if resourceData == nil {
