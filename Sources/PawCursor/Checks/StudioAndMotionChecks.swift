@@ -639,6 +639,40 @@ enum StudioAndMotionChecks {
         if !toggledRem || pickedRemInterval != 2 || !editRemHit || !nowRemHit {
             throw MotionChecks.CheckError(message: "Reminder Studio callbacks failed")
         }
+        // MoodModel: petting and play lift hidden mood; neglect lowers it into lonely nap state within bounds.
+        let m = MoodModel()
+        let startVal = m.value
+        for _ in 0..<40 { m.recordPet(dt: 0.2) }
+        if !(m.value > startVal + 20 && m.value >= 80 && m.value <= 100 && m.isHigh) {
+            throw MotionChecks.CheckError(message: "MoodModel petting failed to lift mood (value=\(m.value))")
+        }
+        // Simulate 90 minutes of neglect at 1s ticks (within clamped max 5s per tick).
+        for _ in 0..<5400 { m.tick(dt: 1.0, enabled: true) }
+        if !(m.value < 32 && m.isLonely && m.value >= 0 && m.sinceAttention > 5000) {
+            throw MotionChecks.CheckError(message: "MoodModel neglect did not produce lonely low mood (value=\(m.value), since=\(m.sinceAttention))")
+        }
+        m.recordPlay(bonus: 40)
+        if m.value <= 50 || m.isLonely || m.sinceAttention != 0 {
+            throw MotionChecks.CheckError(message: "MoodModel play recovery failed (value=\(m.value))")
+        }
+        m.tick(dt: .nan, enabled: true)
+        if !m.value.isFinite {
+            throw MotionChecks.CheckError(message: "MoodModel non-finite dt guard failed")
+        }
+        // Studio mood toggle & label render
+        st.syncState(state)
+        st.dispatch("tab", 3)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        var moodToggled = false
+        st.onMoodToggled = { moodToggled = true }
+        if !st.zones.contains(where: { $0.tag == "moodEnabled" }) {
+            throw MotionChecks.CheckError(message: "Companion tab missing moodEnabled toggle zone")
+        }
+        st.dispatch("moodEnabled", 0)
+        if !moodToggled {
+            throw MotionChecks.CheckError(message: "Mood toggle callback failed")
+        }
+
         // Permission banner renders when issue flagged and keyPermFix dispatches.
         state.keyPermIssue = 2
         st.syncState(state)
@@ -667,7 +701,7 @@ enum StudioAndMotionChecks {
         fflush(stdout)
         try verifyPartnerAndYarnString()
         try verifyCompanionCareAndQuips()
-        print("PASS: health reminder scheduler, custom lines file round-trip, companion tab zones and callbacks")
+        print("PASS: health reminder scheduler + light mood model (pet/lonely/recover/bounds) + companion tab zones")
         fflush(stdout)
         // Studio stage must render the trailing yarn string in stage-local space even after
         // paintActors mutates/restores its CTM (regression guard for paintActors transform leak).

@@ -120,6 +120,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var quipTriggerMode: Int = 0
     private var quipCooldownIndex: Int = 1
     private var moodEnabled: Bool = true
+    private let mood = MoodModel()
+    private var nextMoodActionAt: Double = 0
+    private var moodNapArmed = true
+    private var lastPointerForMood: CGPoint = .zero
+    private var lastPointerMoveTime: Double = -1e9
+    private var prevYarnPlayEngaged = false
 
     private var paused: Bool = false
     private var ready: Bool = false
@@ -684,6 +690,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.reminderScheduler.requestNow(now: self.elapsed())
             self.syncStudio()
         }
+        studio.onMoodToggled = { [weak self] in
+            guard let self else { return }
+            self.moodEnabled.toggle()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onStudioLiveTick = { [weak self] dt in
+            guard let self else { return }
+            self.mood.tick(dt: dt, enabled: self.moodEnabled)
+            self.globalInput.refreshKeyMonitorIfNeeded()
+            self.studio.updateLiveTelemetry(
+                moodLabel: self.moodEnabled ? self.mood.label(lang: self.lang) : self.tStr("心情陪伴已关闭", "Mood mode off"),
+                keyPermIssue: self.currentKeyPermissionIssue()
+            )
+        }
         studio.onYarnToggled = { [weak self] in
             guard let self else { return }
             self.yarn.toggle()
@@ -723,6 +744,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private var activeQuipCount: Int { quipLines.count }
+    private func tStr(_ zh: String, _ en: String) -> String { lang <= 1 ? zh : en }
+
+    /// Current permission status code (0 = ok, 1 = Input Monitoring not granted, 2 = granted but monitor inactive).
+    private func currentKeyPermissionIssue() -> Int { 0 }
 
     private func buildStudioState(monitorDpi: Float) -> StudioWindow.State {
         return StudioWindow.State(
@@ -760,7 +785,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quipPreset: quipPreset,
             quipTrigger: quipTriggerMode,
             quipCooldown: quipCooldownIndex,
-            moodEnabled: moodEnabled
+            moodEnabled: moodEnabled,
+            moodLabel: moodEnabled ? mood.label(lang: lang) : tStr("心情陪伴已关闭", "Mood mode off"),
+            keyPermIssue: 0 // wired in item 1
         )
     }
 
@@ -1253,6 +1280,40 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 catSample.grab = false
             }
         }
+        // Light mood model: petting, yarn play and near-cat clicks lift mood; long neglect nudges a nap.
+        let catScreenForMood = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi)
+        if hypot(liveInput.pointer.x - lastPointerForMood.x, liveInput.pointer.y - lastPointerForMood.y) > 5 {
+            lastPointerForMood = liveInput.pointer
+            lastPointerMoveTime = liveInput.time
+        }
+        if moodEnabled {
+            if kitten.state == "pet" { mood.recordPet(dt: liveInput.dt) }
+            if liveInput.raw != 0 && hypot(liveInput.pointer.x - catScreenForMood.x, liveInput.pointer.y - catScreenForMood.y) < 72 {
+                mood.recordClick()
+            }
+            if playEngaged && !prevYarnPlayEngaged { mood.recordPlay(bonus: 3.0) }
+            if playEngaged { mood.recordPlay(bonus: min(0.3, liveInput.dt * 0.8)) }
+        }
+        prevYarnPlayEngaged = playEngaged
+        mood.tick(dt: liveInput.dt, enabled: moodEnabled)
+        if moodEnabled && !typingNow && !playEngaged && catSample.press == 0 && pendingReminderDemo == nil {
+            if mood.value >= 80 && (kitten.state == "idle" || kitten.state == "sit") {
+                if nextMoodActionAt == 0 { nextMoodActionAt = liveInput.time + 10 }
+                if liveInput.time >= nextMoodActionAt {
+                    catSample.demo = ["purr360", "knead", "stretch"].randomElement() ?? "purr360"
+                    nextMoodActionAt = liveInput.time + Double.random(in: 28...48)
+                }
+            }
+            if mood.isLonely && (liveInput.time - lastPointerMoveTime) > 45 && (kitten.state == "idle" || kitten.state == "sit") {
+                if moodNapArmed {
+                    catSample.demo = "sleep"
+                    moodNapArmed = false
+                }
+            } else if mood.value > 50 || (liveInput.time - lastPointerMoveTime) < 15 {
+                moodNapArmed = true
+            }
+        }
+
         if let demoAction = pendingReminderDemo {
             if catSample.press == 0 && !typingNow { catSample.demo = demoAction }
             pendingReminderDemo = nil
@@ -1267,6 +1328,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if playEngaged {
             let catGroundNow = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi)
             applyYarnBallContact(catGround: catGroundNow, poseHit: pose.hit, poseState: pose.state)
+            if moodEnabled && pose.hit != 0 { mood.recordPlay(bonus: 1.5) }
         }
 
         effects.partnerStep(id: coat, state: pose.state, now: liveInput.time, orange: Cat.usesChirp(coat), hit: pose.hit, voice: pose.voice, motionCue: pose.motionCue)

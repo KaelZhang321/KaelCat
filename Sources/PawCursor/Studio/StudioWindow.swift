@@ -84,6 +84,7 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onQuipCooldownPicked: ((Int) -> Void)?
     var onMoodToggled: (() -> Void)?
     var onOpenInputMonitoringRequested: (() -> Void)?
+    var onStudioLiveTick: ((Double) -> Void)?
     var onLooksChanged: (() -> Void)?
     var onTypingCompanionToggled: (() -> Void)?
     var onTypingDistancePicked: ((Int) -> Void)?
@@ -322,6 +323,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         desiredCursor().set()
     }
 
+    func updateLiveTelemetry(moodLabel: String, keyPermIssue: Int) {
+        current.moodLabel = moodLabel
+        current.keyPermIssue = keyPermIssue
+        invalidate()
+    }
+
     func syncState(_ s: State) {
         var next = s
         if next.book == nil {
@@ -495,9 +502,16 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         invalidate()
     }
 
+    private var lastStudioLiveFire: Double = 0
+
     private func onStageTick() {
         guard isVisible else { return }
         let time = ProcessInfo.processInfo.systemUptime
+        if time - lastStudioLiveFire >= 1.5 {
+            let elapsed = lastStudioLiveFire == 0 ? 1.5 : time - lastStudioLiveFire
+            lastStudioLiveFire = time
+            onStudioLiveTick?(elapsed)
+        }
         let dt = max(0.004, min(0.06, time - lastTick))
         lastTick = time
         stepPreview(dt)

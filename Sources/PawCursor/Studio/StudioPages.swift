@@ -274,23 +274,29 @@ extension StudioWindow {
 
     func companionPage(_ g: CGContext) {
         let ql = Quips.labels(current.lang)
-        // Quips block (top rows filled with trigger/cooldown/preset controls in item 2).
-        write(g, ql.section, Self.r(Self.rx, 138, Self.rw, 28), 14.5, ink, bold: true, left: true)
-        flagW(g, Self.rx, 294, 270, ql.toggle, "quips", current.quipsEnabled)
-        btn(g, Self.r(Self.rx + 281, 294, 268, 40), ql.edit, "editQuips", 0, on: false, size: 13)
+        write(g, ql.section, Self.r(Self.rx, 136, Self.rw, 26), 14.5, ink, bold: true, left: true)
+        flagW(g, Self.rx, 290, 270, ql.toggle, "quips", current.quipsEnabled)
+        btn(g, Self.r(Self.rx + 281, 290, 268, 38), ql.edit, "editQuips", 0, on: false, size: 13)
 
-        divider(g, Self.rx, 348, Self.rx + Self.rw)
-        write(g, t("健康提醒牌", "Health reminder"), Self.r(Self.rx, 356, Self.rw, 28), 14.5, ink, bold: true, left: true)
-        flagW(g, Self.rx, 388, 270, t("久坐/喝水提醒", "Sedentary / water"), "reminderEnabled", current.reminderEnabled)
-        btn(g, Self.r(Self.rx + 281, 388, 268, 40), t("自定义提醒文字 ›", "Edit text ›"), "editReminder", 0, on: false, size: 12.5)
-        write(g, t("提醒间隔", "Interval"), Self.r(Self.rx, 436, 104, 34), 13, ink, bold: true, left: true)
+        divider(g, Self.rx, 338, Self.rx + Self.rw)
+        write(g, t("健康提醒牌", "Health reminder"), Self.r(Self.rx, 345, Self.rw, 26), 14.5, ink, bold: true, left: true)
+        flagW(g, Self.rx, 376, 270, t("久坐/喝水提醒", "Sedentary / water"), "reminderEnabled", current.reminderEnabled)
+        btn(g, Self.r(Self.rx + 281, 376, 268, 38), t("自定义提醒文字 ›", "Edit text ›"), "editReminder", 0, on: false, size: 12.5)
+        write(g, t("提醒间隔", "Interval"), Self.r(Self.rx, 421, 104, 34), 13, ink, bold: true, left: true)
         let opts = [HealthReminders.intervalLabel(0, lang: current.lang), HealthReminders.intervalLabel(1, lang: current.lang),
                     HealthReminders.intervalLabel(2, lang: current.lang), HealthReminders.intervalLabel(3, lang: current.lang)]
-        bar(g, Self.r(Self.rx + 104, 434, Self.rw - 104, 36), opts, current.reminderIntervalIndex, "reminderInterval", 12)
+        bar(g, Self.r(Self.rx + 104, 420, Self.rw - 104, 34), opts, current.reminderIntervalIndex, "reminderInterval", 12)
         let preview = String((current.reminderPreview.isEmpty ? HealthReminders.defaultLines[0] : current.reminderPreview).prefix(22))
-        write(g, t("提醒内容：", "Now: ") + preview, Self.r(Self.rx, 478, Self.rw - 156, 30), 12, muted, bold: false, left: true)
-        btn(g, Self.r(Self.rx + Self.rw - 144, 476, 144, 32), t("立即试发一条", "Send now"), "remindNow", 0, on: true, size: 12)
-        write(g, t("到点自动弹牌提醒；打字中会延后，避免挡住文字。", "Pops up on schedule and defers while typing."), Self.r(Self.rx, 510, Self.rw, 24), 11.5, muted, bold: false, left: true)
+        write(g, t("提醒内容：", "Now: ") + preview, Self.r(Self.rx, 459, Self.rw - 156, 28), 12, muted, bold: false, left: true)
+        btn(g, Self.r(Self.rx + Self.rw - 144, 458, 144, 30), t("立即试发一条", "Send now"), "remindNow", 0, on: true, size: 12)
+        write(g, t("到点自动弹牌提醒；打字中会延后，避免挡住文字。", "Pops up on schedule and defers while typing."), Self.r(Self.rx, 491, Self.rw, 22), 11.5, muted, bold: false, left: true)
+
+        divider(g, Self.rx, 520, Self.rx + Self.rw)
+        write(g, t("轻量心情", "Light mood"), Self.r(Self.rx, 528, 140, 26), 14.5, ink, bold: true, left: true)
+        write(g, current.moodLabel.isEmpty ? t("心情：平静舒服", "Mood: content") : current.moodLabel,
+              Self.r(Self.rx + 135, 528, Self.rw - 135, 26), 12.5, accentInk, bold: true, left: true)
+        flagW(g, Self.rx, 560, 244, t("心情陪伴", "Mood mode"), "moodEnabled", current.moodEnabled)
+        write(g, t("抚摸玩耍会开心，久不理会打盹", "Pet/play lifts mood; neglect naps"), Self.r(Self.rx + 256, 562, Self.rw - 256, 36), 11.5, muted, bold: false, left: true)
     }
 
     func permissionBanner(_ g: CGContext) {
