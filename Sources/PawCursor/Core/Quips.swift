@@ -111,6 +111,102 @@ enum Quips {
         "愿你历尽千帆，归来依然还是个干饭人。"
     ]
 
+    /// Extra built-in phrase packs (user-editable phrases always live in the Custom pack).
+    static let gentleLines: [String] = [
+        "今天也辛苦啦，摸摸头。",
+        "慢一点没关系，我在陪你。",
+        "喝口水吧，润润嗓子再忙。",
+        "你已经做得很好了，真的。",
+        "累了就眨眨眼，看看窗外。",
+        "先把肩膀放松，深呼吸一下。",
+        "小猫咪批准你休息五分钟。",
+        "别怕，天塌下来有高个子顶着。",
+        "阳光正好，适合晒晒心情。",
+        "你的努力，时间都记得。",
+        "不完美也很可爱呀。",
+        "把烦恼折成纸飞机飞走吧。",
+        "记得按时吃饭，胃会开心的。",
+        "今晚早点睡，梦里没有工作。",
+        "你笑起来比小鱼干还甜。",
+        "本喵今日份的好运分给你。",
+        "风雨再大，也有小猫等你下班。",
+        "保持热爱，也要保持好眠。",
+        "一点点进步，也值得撒花。",
+        "别皱眉头啦，会长皱纹的。",
+        "世界很吵，你可以戴耳机。",
+        "允许自己偶尔当一颗废柴。",
+        "生活甜甜，好运连连。",
+        "山高路远，来日方长嘛。",
+        "此刻的安静，就是小幸福。",
+        "摸摸口袋，今天也有小确幸。",
+        "不着急，花都有它的花期。",
+        "你值得所有温柔和偏爱。",
+        "伸个懒腰，把疲惫甩掉。",
+        "平凡的一天也在闪闪发光。",
+        "心里装着棉花糖，看什么都是软的。",
+        "好好生活，慢慢相遇。",
+        "今天也要做自己的太阳。",
+        "陪你把普通的日子过成诗。",
+        "愿你眼里有光，心中有爱。",
+        "万事顺遂，毫无蹉跎。"
+    ]
+
+    static let englishLines: [String] = [
+        "Coffee first, chaos later.",
+        "Purr-fectly unbothered.",
+        "You got this, human.",
+        "Take a breath. Stretch a paw.",
+        "Small steps still move you forward.",
+        "Nap now, conquer later.",
+        "Zero thoughts, full belly.",
+        "Be soft. Be brave.",
+        "Hydrate or cried-rate.",
+        "Today is a fresh page.",
+        "Less rush, more purr.",
+        "Rest is productive too.",
+        "Chasing sunbeams, not deadlines.",
+        "Kindness looks good on you.",
+        "Good things take time.",
+        "Shine without burning out.",
+        "Stay curious, stay fluffy.",
+        "One thing at a time.",
+        "Dream big, nap bigger.",
+        "You are enough, exactly as you are.",
+        "Make today ridiculously good.",
+        "Keep going, softly.",
+        "Serotonin loading...",
+        "Sniff the flowers, skip the drama.",
+        "Tiny wins count twice.",
+        "Calm mind, happy cat.",
+        "Work hard, cuddle harder.",
+        "Breathe in peace, breathe out stress.",
+        "Life is short. Pet the cat.",
+        "Slow down to speed up.",
+        "Magic happens outside comfort zones.",
+        "Be your own kind of happy.",
+        "Stars can't shine without darkness.",
+        "Collect moments, not things.",
+        "A little progress is still progress.",
+        "Home is where the cat is."
+    ]
+
+    static let cooldownSeconds: [Double] = [15, 30, 60, 120]
+
+    /// Phrase pack: 0 roast 100 lines, 1 gentle, 2 English, 3 user custom lines.
+    static func lines(forPreset preset: Int, custom: [String]) -> [String] {
+        switch preset {
+        case 0: return defaultLines
+        case 1: return gentleLines
+        case 2: return englishLines
+        default: return custom.isEmpty ? defaultLines : custom
+        }
+    }
+
+    static func cooldownAllowed(now: Double, lastShownAt: Double, cooldown: Double) -> Bool {
+        guard now.isFinite, lastShownAt.isFinite, cooldown.isFinite, cooldown >= 0 else { return false }
+        return now - lastShownAt >= cooldown
+    }
+
     /// Splits a multi-line editor string into clean phrases: one phrase per Return,
     /// blanks dropped, duplicates removed (order preserved), length capped.
     static func normalize(_ text: String) -> [String] {

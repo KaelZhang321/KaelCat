@@ -639,6 +639,50 @@ enum StudioAndMotionChecks {
         if !toggledRem || pickedRemInterval != 2 || !editRemHit || !nowRemHit {
             throw MotionChecks.CheckError(message: "Reminder Studio callbacks failed")
         }
+        // Quip phrase packs & cooldown policy.
+        if Quips.lines(forPreset: 0, custom: ["x"]).count != 100 || Quips.gentleLines.count < 30 || Quips.englishLines.count < 30 {
+            throw MotionChecks.CheckError(message: "Quip preset sizes wrong")
+        }
+        for pack in [Quips.defaultLines, Quips.gentleLines, Quips.englishLines] {
+            if pack.contains(where: { $0.trimmingCharacters(in: .whitespaces).isEmpty || $0.count > Quips.maxLineLength }) {
+                throw MotionChecks.CheckError(message: "Quip pack has empty or over-length line")
+            }
+        }
+        let customQ = ["第一条", "第二条"]
+        if Quips.lines(forPreset: 3, custom: customQ) != customQ || Quips.lines(forPreset: 3, custom: []).isEmpty {
+            throw MotionChecks.CheckError(message: "Custom quip pack fallback wrong")
+        }
+        for cd in Quips.cooldownSeconds {
+            if Quips.cooldownAllowed(now: 100 + cd - 0.5, lastShownAt: 100, cooldown: cd) ||
+               !Quips.cooldownAllowed(now: 100 + cd, lastShownAt: 100, cooldown: cd) ||
+               Quips.cooldownAllowed(now: .nan, lastShownAt: 100, cooldown: cd) {
+                throw MotionChecks.CheckError(message: "Quip cooldown boundary failed for \(cd)")
+            }
+        }
+        st.syncState(state)
+        st.dispatch("tab", 3)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        for tag in ["quipPreset", "quipTrigger", "quipCooldown"] {
+            if !st.zones.contains(where: { $0.tag == tag }) {
+                throw MotionChecks.CheckError(message: "Companion tab missing \(tag) zones")
+            }
+        }
+        var pickedPreset = -1, pickedTrig = -1, pickedCd = -1
+        st.onQuipPresetPicked = { pickedPreset = $0 }
+        st.onQuipTriggerPicked = { pickedTrig = $0 }
+        st.onQuipCooldownPicked = { pickedCd = $0 }
+        st.dispatch("quipPreset", 1)
+        st.dispatch("quipTrigger", 2)
+        st.dispatch("quipCooldown", 3)
+        if pickedPreset != 1 || pickedTrig != 2 || pickedCd != 3 {
+            throw MotionChecks.CheckError(message: "Quip preset/trigger/cooldown callbacks failed")
+        }
+        st.dispatch("tab", 4)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        if st.zones.contains(where: { $0.tag == "editQuips" || $0.tag == "quips" }) {
+            throw MotionChecks.CheckError(message: "Legacy quip controls should live only on Companion tab")
+        }
+
         // Yarn pace presets: play & rest durations fall in preset-specific ranges.
         do {
             for (p, expPlay, expRest) in [(0, (2.0, 4.0), (300.0, 600.0)), (1, (2.8, 5.8), (120.0, 300.0)), (2, (4.0, 7.0), (30.0, 90.0))] {

@@ -97,6 +97,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var keepOutScanAt: Double = -10
     private var quipLines: [String] = Quips.defaultLines
     private var quipQueue: [String] = []
+    private var lastQuipShownAt: Double = -1000
+    private var quipTriggeredByReturn = false
     private var currentQuip: String? = nil
     private var lastQuip: String? = nil
     private var quipStart: Double = 0
@@ -421,6 +423,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 DispatchQueue.main.async { [weak self] in self?.noteKeystroke(at: now) }
             }
         }
+        globalInput.onReturnKey = { [weak self] in
+            guard let self, Thread.isMainThread else { return }
+            self.triggerReturnQuip()
+        }
         globalInput.start()
         globalInput.registerOptionPHotkey()
     }
@@ -706,6 +712,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.saveOptions()
             self.syncStudio()
         }
+        studio.onQuipPresetPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < 4 else { return }
+            self.quipPreset = idx
+            self.resetQuipCycle(delay: 4.0)
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onQuipTriggerPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < 3 else { return }
+            self.quipTriggerMode = idx
+            self.resetQuipCycle(delay: 5.0)
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onQuipCooldownPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < Quips.cooldownSeconds.count else { return }
+            self.quipCooldownIndex = idx
+            self.saveOptions()
+            self.syncStudio()
+        }
         studio.onMoodToggled = { [weak self] in
             guard let self else { return }
             self.moodEnabled.toggle()
@@ -759,7 +785,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private var activeQuipCount: Int { quipLines.count }
+    private var activeQuipLines: [String] { Quips.lines(forPreset: quipPreset, custom: quipLines) }
+    private var activeQuipCount: Int { activeQuipLines.count }
+    private var quipCooldownSeconds: Double {
+        let c = Quips.cooldownSeconds
+        return c[max(0, min(c.count - 1, quipCooldownIndex))]
+    }
     private func tStr(_ zh: String, _ en: String) -> String { lang <= 1 ? zh : en }
 
     /// Current permission status code (0 = ok, 1 = Input Monitoring not granted, 2 = granted but monitor inactive).
@@ -1250,6 +1281,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return
         }
 
+        if quipsEnabled, !reduceMotion, !paused, quipTriggerMode == 2, (input.raw & 1) != 0, currentReminder == nil {
+            let nowQ = elapsed()
+            let catPt = CGPoint(x: area.minX + CGFloat(kitten.x) / dpi, y: area.minY + CGFloat(kitten.y) / dpi - 24 * CGFloat(scale))
+            let dist = hypot(input.pointer.x - catPt.x, input.pointer.y - catPt.y)
+            if dist <= 64 && Quips.cooldownAllowed(now: nowQ, lastShownAt: lastQuipShownAt, cooldown: quipCooldownSeconds) {
+                popNextQuip(now: nowQ, byReturn: false)
+            }
+        }
+
         let scr = GlobalInput.screen(forTopLeft: input.pointer)
         let screenID = (scr.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) ?? 0
         let monDpi = max(1.0, scr.backingScaleFactor)
@@ -1506,20 +1546,56 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Shows randomly chosen quip lines every so often, one at a time. Pauses while the
     /// user is typing (so the bubble never sits on top of the text line), while paused,
     /// or when the feature is switched off in Studio.
+    private func resetQuipCycle(delay: Double) {
+        quipQueue = []
+        currentQuip = nil
+        quipTriggeredByReturn = false
+        quipBubble?.hide()
+        lastQuipShownAt = -1000
+        nextQuipAt = elapsed() + delay
+    }
+
+    private func triggerReturnQuip() {
+        guard !testMode, quipsEnabled, !reduceMotion, !paused, currentReminder == nil else { return }
+        guard quipTriggerMode == 1, !studio.isVisible, !menuOpen, !NSApp.isActive else { return }
+        let now = elapsed()
+        guard Quips.cooldownAllowed(now: now, lastShownAt: lastQuipShownAt, cooldown: quipCooldownSeconds) else { return }
+        popNextQuip(now: now, byReturn: true)
+    }
+
+    private func popNextQuip(now: Double, byReturn: Bool) {
+        let pool = activeQuipLines
+        guard !pool.isEmpty else { return }
+        if quipQueue.isEmpty {
+            quipQueue = pool.shuffled()
+            if pool.count > 1, let last = lastQuip, quipQueue.last == last {
+                quipQueue.swapAt(0, quipQueue.count - 1)
+            }
+        }
+        let line = quipQueue.removeLast()
+        lastQuip = line
+        currentQuip = line
+        quipStart = now
+        lastQuipShownAt = now
+        quipTriggeredByReturn = byReturn
+        quipDuration = Ease.bound(3.6 + Double(line.count) * 0.07, 3.8, 6.2)
+        let baseGap = Double.random(in: 35...80)
+        nextQuipAt = now + max(baseGap, quipCooldownSeconds)
+    }
+
     private func updateQuip(now: Double, typing: Bool) {
         guard !testMode, let bubble = quipBubble else { return }
-        if currentReminder != nil {
-            if currentQuip != nil { currentQuip = nil }
-            bubble.hide()
-            return
-        }
-        if !quipsEnabled || reduceMotion || typing || paused || quipLines.isEmpty {
+        let pool = activeQuipLines
+        // Return-triggered bubbles stay visible while the user types (kitten floats above text anyway).
+        let keepWhileTyping = quipTriggerMode == 1 && quipTriggeredByReturn && currentQuip != nil
+        if currentReminder != nil || !quipsEnabled || reduceMotion || (typing && !keepWhileTyping) || paused || pool.isEmpty {
             if currentQuip != nil {
                 currentQuip = nil
+                quipTriggeredByReturn = false
                 bubble.hide()
             }
             if quipsEnabled && nextQuipAt < now + 6 {
-                nextQuipAt = now + Double.random(in: 16...34)
+                nextQuipAt = now + max(Double.random(in: 16...34), quipCooldownSeconds)
             }
             return
         }
@@ -1527,8 +1603,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let t = now - quipStart
             if t >= quipDuration {
                 currentQuip = nil
+                quipTriggeredByReturn = false
                 bubble.hide()
-                nextQuipAt = now + Double.random(in: 35...80)
+                nextQuipAt = now + max(Double.random(in: 35...80), quipCooldownSeconds)
                 return
             }
             let fadeIn = 0.22, fadeOut = 0.50
@@ -1553,22 +1630,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             return
         }
+        // Only the timer mode pops automatically; Return / click modes pop from their events.
+        guard quipTriggerMode == 0 else { return }
         if nextQuipAt == 0 {
-            nextQuipAt = now + Double.random(in: 9...18)
+            nextQuipAt = now + max(Double.random(in: 9...18), quipCooldownSeconds)
         }
-        guard now >= nextQuipAt else { return }
-        // Shuffle bag: every phrase appears once before any repeats, and never twice in a row.
-        if quipQueue.isEmpty {
-            quipQueue = quipLines.shuffled()
-            if quipLines.count > 1, let last = lastQuip, quipQueue.last == last {
-                quipQueue.swapAt(0, quipQueue.count - 1)
-            }
-        }
-        let line = quipQueue.removeLast()
-        lastQuip = line
-        currentQuip = line
-        quipStart = now
-        quipDuration = Ease.bound(3.6 + Double(line.count) * 0.07, 3.8, 6.2)
+        guard now >= nextQuipAt, Quips.cooldownAllowed(now: now, lastShownAt: lastQuipShownAt, cooldown: quipCooldownSeconds) else { return }
+        popNextQuip(now: now, byReturn: false)
     }
 
     private var currentCustomRestMinutes: Double {
@@ -1660,6 +1728,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func editQuips() {
         if testMode { return }
+        if quipPreset != 3 {
+            quipPreset = 3 // built-in packs stay read-only; edits belong to the Custom pack
+            saveOptions()
+        }
         guard let edited = QuipBubble.presentEditor(lines: quipLines, lang: lang) else {
             syncStudio()
             return

@@ -33,6 +33,10 @@ final class GlobalInput {
     /// Fired on the rhythm of keyboard input only (privacy-safe: the event payload,
     /// key codes and characters are never inspected).
     var onKeystroke: (() -> Void)?
+    /// Fired (debounced) only when the Return / keypad Enter control key is pressed.
+    /// Used solely for the opt-in "Return triggers a quip" feature; characters are never read.
+    var onReturnKey: (() -> Void)?
+    private var lastReturnNotifyAt: TimeInterval = 0
     var isMonitoring: Bool { globalMonitor != nil }
     private(set) var hotkeyRegistered: Bool = false
     /// True when keyboard rhythm monitoring is live (listen-only CGEventTap and/or raw HID keyboard).
@@ -128,6 +132,7 @@ final class GlobalInput {
         let keyMask: NSEvent.EventTypeMask = .keyDown
         localKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: keyMask) { [weak self] event in
             self?.onKeystroke?()
+            if event.keyCode == 36 || event.keyCode == 76 { self?.notifyReturnKey() }
             return event
         }
     }
@@ -140,14 +145,35 @@ final class GlobalInput {
     // Privacy-safe: only the fact that the keyboard reported activity is used — usage, key
     // codes and values are never read or stored.
 
-    private static let hidKeyValueCallback: IOHIDValueCallback = { context, _, _, _ in
+    private static let hidKeyValueCallback: IOHIDValueCallback = { context, _, _, value in
         guard let context else { return }
         let input = Unmanaged<GlobalInput>.fromOpaque(context).takeUnretainedValue()
+        // Inspect only the control-key usage (40 = Return, 88 = Keypad Enter) and down state;
+        // no character payload is ever read. Page 7 = HID keyboard/keypad page.
+        let elem = IOHIDValueGetElement(value)
+        let page = IOHIDElementGetUsagePage(elem)
+        let usage = IOHIDElementGetUsage(elem)
+        let isReturnDown = (page == 7 && (usage == 40 || usage == 88) && IOHIDValueGetIntegerValue(value) == 1)
         if Thread.isMainThread {
             input.onKeystroke?()
+            if isReturnDown { input.notifyReturnKey() }
         } else {
-            DispatchQueue.main.async { input.onKeystroke?() }
+            DispatchQueue.main.async {
+                input.onKeystroke?()
+                if isReturnDown { input.notifyReturnKey() }
+            }
         }
+    }
+
+    private func notifyReturnKey() {
+        let fire = { [weak self] in
+            guard let self else { return }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - self.lastReturnNotifyAt > 0.12 else { return }
+            self.lastReturnNotifyAt = now
+            self.onReturnKey?()
+        }
+        if Thread.isMainThread { fire() } else { DispatchQueue.main.async(execute: fire) }
     }
 
     private static let hidDeviceMatched: IOHIDDeviceCallback = { context, _, _, _ in
@@ -244,10 +270,16 @@ final class GlobalInput {
             }
             if type == .keyDown {
                 // Privacy-safe: the event payload, key codes and characters are never inspected.
+                let keycode = event.getIntegerValueField(CGEventField.keyboardEventKeycode)
+                let isReturn = (keycode == 36 || keycode == 76)
                 if Thread.isMainThread {
                     input.onKeystroke?()
+                    if isReturn { input.notifyReturnKey() }
                 } else {
-                    DispatchQueue.main.async { input.onKeystroke?() }
+                    DispatchQueue.main.async {
+                        input.onKeystroke?()
+                        if isReturn { input.notifyReturnKey() }
+                    }
                 }
             }
             return Unmanaged.passUnretained(event)
@@ -271,8 +303,9 @@ final class GlobalInput {
             // Fallback for users who granted Accessibility instead of Input Monitoring.
             tapReady = false
             if globalKeyMonitor == nil {
-                globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
+                globalKeyMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] ev in
                     self?.onKeystroke?()
+                    if ev.keyCode == 36 || ev.keyCode == 76 { self?.notifyReturnKey() }
                 }
             }
         }
