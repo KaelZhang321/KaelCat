@@ -610,8 +610,40 @@ final class YarnPlayController {
         var engaged: Bool
     }
 
+    static let restMinutesChoices: [Double] = [1, 3, 5, 10]
+
     private(set) var engaged = false
     private(set) var phaseTimer: Double = 3.0 // quiet settle time after launch before first random play bout
+    /// Play cadence preset: 0 quiet, 1 balanced (default 2.8-5.8s play / 2-5min rest), 2 lively, 3 custom rest minutes.
+    var pace: Int = 1
+    var customRestMinutes: Double = 3.0
+
+    var playDurationRange: (lower: Double, upper: Double) {
+        switch pace {
+        case 0: return (2.0, 4.0)
+        case 2: return (4.0, 7.0)
+        case 3: return (2.5, 5.5)
+        default: return (2.8, 5.8)
+        }
+    }
+
+    var restDurationRange: (lower: Double, upper: Double) {
+        switch pace {
+        case 0: return (300, 600) // 5-10 min
+        case 2: return (30, 90)   // 30-90s
+        case 3:
+            let sec = max(15, min(3600, customRestMinutes * 60))
+            return (sec * 0.85, sec * 1.15)
+        default: return (120, 300) // 2-5 min
+        }
+    }
+
+    /// Applies a new cadence immediately without waiting out a previously long rest timer.
+    func onPaceChanged() {
+        guard !engaged else { return }
+        let cap = min(25.0, restDurationRange.lower * 0.5)
+        phaseTimer = max(2.0, min(phaseTimer, cap * (0.4 + 0.6 * rand())))
+    }
     private(set) var pounceCooldown: Double = 0.4
     private(set) var nextBatIn: Double = 0.4
     private var nextPaw = 1
@@ -629,17 +661,19 @@ final class YarnPlayController {
         nextBatIn = 0.35
     }
 
-    /// Advances the intermittent play state machine: random play bouts (2.8-5.8s) separated
-    /// by random rest intervals of 2-5 minutes during which the kitten ignores the yarn ball.
+    /// Advances the intermittent play state machine: random play bouts separated by
+    /// random rest intervals according to `pace` during which the kitten ignores the yarn ball.
     func step(dt rawDt: Double, catGround: CGPoint, ball: CGPoint, catState: String) -> Decision {
         let dt = rawDt.isFinite ? max(0.001, min(rawDt, 0.1)) : 0.016
         phaseTimer -= dt
         if engaged && phaseTimer <= 0 {
             engaged = false
-            phaseTimer = 120.0 + rand() * 180.0 // random 2-5 minute rest interval
+            let rr = restDurationRange
+            phaseTimer = rr.lower + rand() * (rr.upper - rr.lower)
         } else if !engaged && phaseTimer <= 0 {
             engaged = true
-            phaseTimer = 2.8 + rand() * 3.0 // random 2.8-5.8s play bout
+            let pr = playDurationRange
+            phaseTimer = pr.lower + rand() * (pr.upper - pr.lower)
             pounceCooldown = 0.0
             nextBatIn = 0.12
         }

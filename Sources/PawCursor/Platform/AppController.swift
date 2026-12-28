@@ -215,6 +215,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         connectPartners()
         loadOptions()
+        applyYarnPace()
         setupStatusItem()
         setupGlobalInput()
         NSLog("PawCursor: keyboard rhythm monitor ready=%d, inputMonitoringGranted=%d",
@@ -688,6 +689,21 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         studio.onRemindNowRequested = { [weak self] in
             guard let self else { return }
             self.reminderScheduler.requestNow(now: self.elapsed())
+            self.syncStudio()
+        }
+        studio.onYarnPacePicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < 4 else { return }
+            self.yarnPace = idx
+            self.applyYarnPace()
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onYarnRestPicked = { [weak self] idx in
+            guard let self, idx >= 0, idx < YarnPlayController.restMinutesChoices.count else { return }
+            self.yarnRestChoice = idx
+            self.yarnPace = 3 // choosing explicit rest minutes implies Custom pace
+            self.applyYarnPace()
+            self.saveOptions()
             self.syncStudio()
         }
         studio.onMoodToggled = { [weak self] in
@@ -1553,6 +1569,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         currentQuip = line
         quipStart = now
         quipDuration = Ease.bound(3.6 + Double(line.count) * 0.07, 3.8, 6.2)
+    }
+
+    private var currentCustomRestMinutes: Double {
+        let c = YarnPlayController.restMinutesChoices
+        return c[max(0, min(c.count - 1, yarnRestChoice))]
+    }
+
+    private func applyYarnPace() {
+        yarnPlay.pace = max(0, min(3, yarnPace))
+        yarnPlay.customRestMinutes = currentCustomRestMinutes
+        yarnPlay.onPaceChanged()
     }
 
     private var currentReminderIntervalSeconds: Double {

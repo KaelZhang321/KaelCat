@@ -639,6 +639,71 @@ enum StudioAndMotionChecks {
         if !toggledRem || pickedRemInterval != 2 || !editRemHit || !nowRemHit {
             throw MotionChecks.CheckError(message: "Reminder Studio callbacks failed")
         }
+        // Yarn pace presets: play & rest durations fall in preset-specific ranges.
+        do {
+            for (p, expPlay, expRest) in [(0, (2.0, 4.0), (300.0, 600.0)), (1, (2.8, 5.8), (120.0, 300.0)), (2, (4.0, 7.0), (30.0, 90.0))] {
+                let pc = YarnPlayController()
+                pc.pace = p
+                var t = 0.0
+                var dt = 0.05
+                // advance to first play bout
+                var playStart = -1.0
+                var playEnd = -1.0
+                var nextPlayStart = -1.0
+                while t < 720 {
+                    _ = pc.step(dt: dt, catGround: .zero, ball: CGPoint(x: 200, y: 0), catState: "idle")
+                    t += dt
+                    if pc.engaged {
+                        if playStart < 0 { playStart = t }
+                        else if playEnd > 0 { nextPlayStart = t; break }
+                    } else if playStart >= 0 && playEnd < 0 {
+                        playEnd = t
+                    }
+                }
+                guard playStart >= 0, nextPlayStart > 0 else {
+                    throw MotionChecks.CheckError(message: "Pace preset \(p) never entered a full play+rest+play cycle")
+                }
+                let playDur = playEnd - playStart
+                let restDur = nextPlayStart - playEnd
+                let ep = expPlay as (Double, Double), er = expRest as (Double, Double)
+                if playDur < ep.0 - 0.2 || playDur > ep.1 + 0.2 || restDur < er.0 - 0.5 || restDur > er.1 + 0.5 {
+                    throw MotionChecks.CheckError(message: "Pace \(p) out of range: play=\(playDur), rest=\(restDur)")
+                }
+            }
+            let pc = YarnPlayController()
+            pc.pace = 3
+            pc.customRestMinutes = 5.0 // 300s target ±15% => [255, 345]
+            var t = 0.0, playEnd = -1.0, restEnd = -1.0, prevEngaged = false
+            while t < 600 {
+                _ = pc.step(dt: 0.05, catGround: .zero, ball: CGPoint(x: 200, y: 0), catState: "idle")
+                t += 0.05
+                if prevEngaged && !pc.engaged { playEnd = t }
+                else if playEnd > 0 && pc.engaged { restEnd = t; break }
+                prevEngaged = pc.engaged
+            }
+            let customRest = restEnd - playEnd
+            if playEnd < 0 || restEnd < 0 || customRest < 254 || customRest > 346 {
+                throw MotionChecks.CheckError(message: "Custom pace rest minutes out of range: \(customRest)")
+            }
+        }
+        // Pointer tab pace controls exist and dispatch.
+        st.syncState(state)
+        st.dispatch("tab", 1)
+        _ = st.frame(scale: 1.0, darkMode: false)
+        for tag in ["yarnPace", "yarnRest"] {
+            if !st.zones.contains(where: { $0.tag == tag }) {
+                throw MotionChecks.CheckError(message: "Pointer tab missing \(tag) control")
+            }
+        }
+        var pickedPace = -1, pickedRest = -1
+        st.onYarnPacePicked = { pickedPace = $0 }
+        st.onYarnRestPicked = { pickedRest = $0 }
+        st.dispatch("yarnPace", 2)
+        st.dispatch("yarnRest", 3)
+        if pickedPace != 2 || pickedRest != 3 {
+            throw MotionChecks.CheckError(message: "Yarn pace callback dispatch failed")
+        }
+
         // MoodModel: petting and play lift hidden mood; neglect lowers it into lonely nap state within bounds.
         let m = MoodModel()
         let startVal = m.value

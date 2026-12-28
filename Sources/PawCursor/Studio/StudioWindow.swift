@@ -556,6 +556,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             let u = Double(kittenZoom)
             stageYarn.ballScale = CGFloat(kittenZoom / 1.16)
             let ballStage = CGPoint(x: min(277, max(83, stageYarn.ballCenter.x)), y: min(225, max(165, stageYarn.ballCenter.y)))
+            previewPlay.pace = max(0, min(3, current.yarnPace))
+            let rc = max(0, min(YarnPlayController.restMinutesChoices.count - 1, current.yarnRestChoice))
+            previewPlay.customRestMinutes = YarnPlayController.restMinutesChoices[rc]
             var playDec: YarnPlayController.Decision? = nil
             var stagePlayActive = false
             if current.yarnString && inside {

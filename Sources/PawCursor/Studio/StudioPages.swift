@@ -172,7 +172,7 @@ extension StudioWindow {
         write(g, loc.cursorSection, Self.r(Self.rx, 142, Self.rw, 34), 15, ink, bold: true, left: true)
         write(g, words.catCursor, Self.r(Self.rx, 173, Self.rw, 24), 12.5, muted, bold: false, left: true)
         for i in 0..<8 {
-            let box = Self.r(Self.rx + CGFloat((i % 2) * 280), CGFloat(207 + (i / 2) * 57), 269, 48)
+            let box = Self.r(Self.rx + CGFloat((i % 2) * 280), CGFloat(201 + (i / 2) * 52), 269, 45)
             let isImport = i == 7
             let selected = current.cursorToy == i
             let tag = isImport ? "cursorImport" : "cursor"
@@ -186,7 +186,7 @@ extension StudioWindow {
                 (selected || hover) ? accent : line,
                 selected ? 1.6 : 1.0
             )
-            let icon = Self.r(box.minX + 12, box.minY + 9, 30, 30)
+            let icon = Self.r(box.minX + 12, box.minY + 8, 29, 29)
             if !isImport {
                 CursorToys.drawToyIcon(in: g, rect: icon, toyId: i, darkBg: dark, customThumb: customThumb)
             } else {
@@ -197,17 +197,23 @@ extension StudioWindow {
                 let stem = URL(fileURLWithPath: current.customCursorPath).deletingPathExtension().lastPathComponent
                 if !stem.isEmpty { title = stem }
             }
-            write(g, title, Self.r(box.minX + 53, box.minY, box.width - 82, 48), 13, selected ? accentInk : ink, bold: true, left: true)
+            write(g, title, Self.r(box.minX + 53, box.minY, box.width - 82, 45), 13, selected ? accentInk : ink, bold: true, left: true)
             if selected {
                 check(g, box.maxX - 19, box.minY + 24)
             }
             addZone(box, tag, index)
         }
-        flagW(g, Self.rx, 434, Self.rw, t("指针牵引毛线球", "Yarn ball on string"), "yarnString", current.yarnString)
-        flagW(g, Self.rx, 480, Self.rw, loc.laserTrailLabel, "laserTrail", current.laserTrail)
-        flagW(g, Self.rx, 526, Self.rw, loc.toyReactionLabel, "toyReaction", current.toyReaction)
-        flagW(g, Self.rx, 572, Self.rw, loc.yarnLabel, "yarn", current.yarn)
-        write(g, loc.cursorSafeNote, Self.r(Self.rx, 615, Self.rw, 24), 11, muted, bold: false, left: true)
+        flagW(g, Self.rx, 411, 270, t("指针牵引毛线球", "Yarn ball on string"), "yarnString", current.yarnString)
+        flagW(g, Self.rx + 281, 411, 268, loc.yarnLabel, "yarn", current.yarn)
+        flagW(g, Self.rx, 456, 270, loc.laserTrailLabel, "laserTrail", current.laserTrail)
+        flagW(g, Self.rx + 281, 456, 268, loc.toyReactionLabel, "toyReaction", current.toyReaction)
+        write(g, t("毛线球互动", "Ball pace"), Self.r(Self.rx, 502, 104, 34), 13, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx + 104, 500, Self.rw - 104, 34), [t("安静", "Calm"), t("适中", "Medium"), t("活泼", "Lively"), t("自定义", "Custom")], current.yarnPace, "yarnPace", 12.5)
+        write(g, t("休息分钟", "Rest min"), Self.r(Self.rx, 543, 104, 34), 13, ink, bold: true, left: true)
+        let restLabels = YarnPlayController.restMinutesChoices.map { langIsZh() ? "\(Int($0)) 分钟" : "\(Int($0)) min" }
+        bar(g, Self.r(Self.rx + 104, 541, Self.rw - 104, 34), restLabels, current.yarnPace == 3 ? current.yarnRestChoice : -1, "yarnRest", 12.5)
+        write(g, current.yarnPace == 3 ? t("自定义模式：玩耍 2.5–5.5 秒，休息约所选分钟数 ±15%。", "Custom: 2.5–5.5s play, chosen rest ±15%.") : loc.cursorSafeNote,
+              Self.r(Self.rx, 583, Self.rw, 24), 11, muted, bold: false, left: true)
     }
 
     func gestureCard(_ g: CGContext, _ i: Int, _ title: String, _ key: Int, _ top: CGFloat, _ height: CGFloat) {
@@ -356,6 +362,8 @@ extension StudioWindow {
         0xfffcf4, 0xefdabc, 0xd79d69, 0xb96738, 0x794c3a, 0x453034, 0xa6a6ae, 0x576272, 0x292436,
         0xffc663, 0xcb453c, 0xf6909e, 0x9b75c2, 0x506eb8, 0x77bfd6, 0x238778, 0x87a65b, 0xa6dbbf
     ]
+
+    private func langIsZh() -> Bool { current.lang <= 1 }
 
     func t(_ zh: String, _ en: String) -> String {
         return current.lang <= 1 ? zh : en
