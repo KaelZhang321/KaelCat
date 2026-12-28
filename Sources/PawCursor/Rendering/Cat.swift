@@ -124,6 +124,9 @@ final class Cat {
     var wings = [Axes](repeating: Axes(), count: 4)
     var hinges = [V](repeating: .zero, count: 4)
     var wingSize = [V](repeating: .zero, count: 4)
+    var duckShoulder = [V](repeating: .zero, count: 2), duckSpan = [V](repeating: .zero, count: 2)
+    var duckReach: [Double] = [1, 1]
+    var duckCenter = V.zero, duckNeck = V.zero
     var pearBelly = V.zero
     var pearRadius: Double = 0
     var littleWidth: Double = 0

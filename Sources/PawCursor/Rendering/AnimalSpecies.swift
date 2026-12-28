@@ -442,36 +442,182 @@ extension Cat {
     func perchMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 { return fur }
     func perchInk(_ q: V, _ id: Int, _ light: Double) -> UInt32 { return velvet(fur, light) }
 
+    var isDrake: Bool { animal?.coat == Self.rgb(0x168670) }
+
     func duckBody() {
-        furTail()
-        oval(V.mix(hips, chest, 0.42), body.turn(0, -0.12, 0), 21.5, 19.4, 24.5, Self.trunkPart)
-        round(hips, 18.2, Self.trunkPart)
-        round(chest, 16.4, Self.trunkPart)
-        for j in 1...6 {
-            let t = Double(j) / 6.0
-            round(V.mix(chest, head, t), Ease.mix(16.4, 10.2, t), Self.trunkPart)
+        let flight = 1 - Ease.limit(p.ground)
+        duckCenter = V.mix(hips, chest, 0.31)
+        duckNeck = (head - chest).unit(body.up)
+        let shell = body.turn(0, -0.09 + 0.07 * flight, 0)
+        oval(duckCenter, shell, 19.9, 16.54, 24.45, Self.trunkPart)
+        oval(chest, body, 16.9, 15.54, 16.72, Self.trunkPart)
+        round(V.mix(chest, head, 0.41), 13.76, Self.trunkPart)
+        for i in -1...1 {
+            let fi = Double(i)
+            let feather = body.turn(0.31 * fi, 0.49 + 0.18 * p.cradle.y - 0.36 * flight, 0.075 * fi)
+            let root = hips + body.project(-fi * 3.69, 1.5, -14.3)
+            oval(root - feather.nose * (7.65 - 1.1 * abs(fi)), feather, 5.11, 4.13, 11.78, Self.trunkPart)
         }
-        for side in [-1.0, 1.0] {
-            let root = chest + body.side * (side * 17.2) - body.up * 0.2
-            oval(root - body.nose * 2.2, body.turn(side * 0.16, 0, side * 0.52), 7.4, 15.2, 12.4, Self.trunkPart)
+        for i in 0..<2 {
+            duckWing(i)
+            duckFoot(i, flight)
         }
-        for i in 0..<4 {
-            let s: Double = i % 2 == 0 ? 1 : -1
-            if i >= 2 {
-                let q = paws[i] + body.up * 1.2 - body.side * (s * 1.6) + body.nose * 1.4
-                oval(q, body.turn(s * 0.24, 0, 0), 6.9, 2.4, 9.4, Self.trunkPart)
-            } else {
-                round(V.mix(chest, paws[i], 0.55), 5.2, Self.trunkPart)
-                oval(paws[i], body, 4.6, 3.0, 5.8, Self.trunkPart)
+    }
+
+    func duckWing(_ i: Int) {
+        let side: Double = i == 0 ? 1 : -1
+        let spread = Ease.limit(p.cradle.z)
+        let root = V.mix(chest, hips, 0.33) + body.project(14.37 * side, 1.63, 3.1)
+        let tip = paws[i] - body.up * 2.6
+        let span = (tip - root).unit(body.nose * (-1))
+        let length = max(4, (tip - root).length)
+        let lateral = body.side * side
+        let down = V.mix(body.up, body.nose, spread).reject(span).unit(lateral.cross(span).unit(body.up))
+        let thick = down.cross(span).unit(lateral)
+        duckShoulder[i] = root; duckSpan[i] = span; duckReach[i] = 1 / length
+        let wing = Axes(thick, down, span)
+        oval(V.mix(root, tip, 0.39) + lateral * 1.61, wing, 5.64 - 2.48 * spread, 8.83, 0.493 * length + 3.72, Self.legPart + i)
+        for j in -1...1 {
+            let fj = Double(j)
+            let f = 3.86 + 1.15 * spread
+            let start = V.mix(root, tip, 0.42) + down * (fj * f * 0.68) + lateral * 0.77
+            let end = tip + down * (fj * f * 1.11) + span * ((spread * 4.61 + 1.21) * (1 - 0.22 * fj * fj))
+            let line = (end - start).unit(span)
+            let axis = Axes(thick, line.cross(thick).unit(down), line)
+            oval(V.mix(start, end, 0.5), axis, 3.71 - 1.92 * spread, 3.55, 0.5 * (end - start).length + 1.25, Self.tipPart + i)
+        }
+    }
+
+    func duckFoot(_ i: Int, _ flight: Double) {
+        let n = i + 2, side: Double = i == 0 ? 1 : -1
+        let lift = Ease.ramp(p.foot(n).y, 0, 6)
+        let draw = Ease.ramp(flight, 0.24, 0.94)
+        let ankle = paws[n] - Axes.camera.up * 1.8
+        let upper = V.mix(hips, chest, 0.26) + body.project(side * 8, -5, 1.4)
+        let hock = V.mix(upper, ankle, 0.56) - body.nose * 3.14 + body.side * side
+        round(V.mix(upper, hock, 0.42), 5.16, Self.trunkPart)
+        for j in 0..<5 { round(V.quad(upper, hock, ankle, 0.25 * Double(j)), 2.2, Self.legPart + n) }
+        let foot = body.turn(side * 0.196, 2.83 * draw - 0.254 * lift * (1 - draw), 0)
+        let pad = ankle + foot.nose * 3.91 - foot.up * 0.62
+        pawCenters[n] = pad
+        oval(pad, foot, 5.39, 1.73, 6.35, Self.tipPart + n)
+        for j in -1...1 {
+            let fj = Double(j)
+            let toe = foot.turn(0.556 * fj, 0, 0)
+            let q = ankle + toe.nose * 6.86 - foot.up * 0.69
+            oval(q, toe, 1.87, 1.81, 7.04 - 0.52 * fj * fj, Self.tipPart + n)
+            if j != 0 {
+                let web = foot.turn(0.278 * fj, 0, 0)
+                oval(ankle + web.nose * 7.38 - foot.up * 1.27, web, 2.82, 1.08, 4.49, Self.tipPart + n)
             }
         }
     }
+
     func duckFace() {
-        faceParts()
-        birdBeak(true)
+        let s = Posture.skullRadii * headSize
+        oval(head, face, s.x, s.y, s.z, Self.skullPart)
+        for n in [-1, 1] {
+            oval(head + face.project(Double(n) * 13.35, -4.2, 5) * headSize, face, 7.78 * headSize, 7.12 * headSize, 8.01 * headSize, Self.skullPart)
+        }
+        if look.hat == .none {
+            for j in 0..<2 {
+                let crest = face.turn(0, -0.83 - 0.22 * Double(j), 0.25 - 0.48 * Double(j))
+                oval(head + face.project(1.1 - 2.6 * Double(j), 15.76, -3.1) * headSize, crest, 2.85, 6.68 - Double(j) * 1.06, 2.82, Self.skullPart)
+            }
+        }
+        let open = Ease.limit(p.mouth)
+        let lower = face.turn(0, 0.34 * open, 0)
+        let pivot = head + face.project(0, -5.12, 13.1) * headSize
+        oval(pivot + lower.nose * (5.19 * headSize), lower, 7.62 * headSize, 1.82 * headSize, 7.34 * headSize, Self.beakPart)
+        if open > 0.04 {
+            oval(pivot + lower.nose * (6.1 * headSize) + lower.up * (1.37 * headSize), lower, 5.41 * headSize, 0.74 * headSize, 5.85 * headSize, Self.tonguePart)
+        }
+        oval(head + face.project(0, -2.99, 18.41) * headSize, face, 8.31 * headSize, 2.09 * headSize, 7.89 * headSize, Self.beakPart)
+        oval(head + face.project(0, -2.86, 15.48) * headSize, face, 5.18 * headSize, 3.25 * headSize, 4.86 * headSize, Self.beakPart)
+        // Eyes are drawn over the bill base.
+        let opened = Ease.limit(p.open * (1 - 0.94 * p.happy))
+        for n in [-1, 1] {
+            let fn = Double(n)
+            let eye = head + face.project(fn * 9.86, 1.94, 13.45) * headSize
+            let f = face.turn(fn * 0.36, -0.08, 0)
+            if opened < 0.14 {
+                for j in 0...8 {
+                    let t = Double(j) / 4.0 - 1
+                    round(eye + f.project(t * 2.5, 0.55 - 1.1 * t * t, 1.1), 0.56, Self.wBlack)
+                }
+            } else {
+                let size = 3.55 * headSize
+                oval(eye, f, size * 1.15, size * 1.26 * opened, 1.5, Self.skullPart)
+                oval(eye + f.nose * 0.5, f, size, size * 1.08 * opened, 2.0, Self.wEye)
+                let px = 0.78 * irisX - 0.22 * fn, py = 0.68 * irisY * opened
+                oval(eye + f.project(px, py, 2.15), f, 0.62 * size, 0.72 * size * opened, 0.9, Self.wBlack)
+                if opened > 0.5 { round(eye + f.project(px - 0.9, py + 1.2 * opened, 2.9), 0.9, Self.wLight) }
+            }
+        }
     }
-    func duckMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 { return fur }
-    func duckTorsoInk(_ q: V) -> UInt32 { return fur }
-    func duckLimbInk(_ id: Int, _ q: V) -> UInt32 { return fur }
-    func duckBillInk(_ q: V) -> UInt32 { return footPaint }
+
+    func duckMask(_ x: Double, _ y: Double, _ z: Double) -> UInt32 {
+        let ax = abs(x)
+        var fill = fur
+        if isDrake {
+            fill = Self.blend(fur, Self.rgb(0x102c42), 0.31 * Ease.ramp(y, 5, 15))
+            fill = Self.blend(fill, muzzle, Ease.ramp(y, -11.32, -13.47))
+        } else {
+            let chin = Ease.ramp(y - 0.021 * ax * ax, -5.19, -12.84)
+            fill = Self.blend(fur, muzzle, chin * 0.87)
+        }
+        if z > 4 && ax > 7 && y < 0 {
+            let ink = Ease.ramp(Self.ellipse(ax - 13.25, y + 5.6, 4.34, 2.4), 1.14, 0.17)
+            fill = Self.blend(fill, patternPaint, ink * (isDrake ? 0.53 : 0.77))
+        }
+        return fill
+    }
+
+    func duckTorsoInk(_ q: V) -> UInt32 {
+        let d = body.inverse(q - duckCenter)
+        if isDrake {
+            var plumage = Self.blend(muzzle, Self.rgb(0x667080), 0.51 + 0.29 * Ease.ramp(d.y, -3, 7))
+            plumage = Self.blend(plumage, Self.rgb(0x273141), Ease.ramp(d.z, -16, -21))
+            let bib = Ease.ramp(d.z + 0.78 * d.y, 12.32, 14.1)
+            let chestnut = Self.blend(Self.rgb(0xb3613e), Self.rgb(0x803c2a), Ease.ramp(d.y, -12, 8))
+            plumage = Self.blend(plumage, chestnut, bib)
+            let radius = q - chest
+            let h = radius.dot(duckNeck)
+            let band = Ease.ramp(radius.squared - h * h, 364, 284)
+            plumage = Self.blend(plumage, muzzle, band * Ease.ramp(h, 2.61, 3.81))
+            return Self.blend(plumage, fur, band * Ease.ramp(h, 6.13, 7.43))
+        }
+        let warm = Ease.ramp(d.z * 0.48 - d.y - 0.018 * d.x * d.x, 1.47, 5.85)
+        return Self.blend(fur, muzzle, warm)
+    }
+
+    func duckLimbInk(_ id: Int, _ q: V) -> UInt32 {
+        let i = (id - Self.legPart) & 3
+        guard let a = animal else { return fur }
+        if i >= 2 {
+            let tone = look[4] != 0 ? footPaint : a.sole
+            return id < Self.tipPart ? Self.blend(tone, seam, 0.24) : Self.blend(tone, footPaint, 0.24 * Ease.ramp((q - pawCenters[i]).squared, 15, 76))
+        }
+        let u = (q - duckShoulder[i]).dot(duckSpan[i]) * duckReach[i]
+        var baseInk = look[5] != 0 ? tipPaint : isDrake ? Self.rgb(0x786353) : Self.blend(tipPaint, Self.rgb(0xff9c22), 0.31)
+        let end = look.printType == .tips ? overlayPaint : isDrake ? Self.rgb(0x383a4e) : Self.blend(baseInk, muzzle, 0.43)
+        if isDrake {
+            let border = Ease.window(u, 0.46, 0.51, 0.8, 0.87)
+            baseInk = Self.blend(baseInk, muzzle, border)
+            baseInk = Self.blend(baseInk, look[5] != 0 ? tipPaint : Self.rgb(0x3c5da8), Ease.window(u, 0.52, 0.56, 0.74, 0.792))
+        }
+        return Self.blend(baseInk, end, Ease.ramp(u, 0.84, 0.98))
+    }
+
+    func duckBillInk(_ q: V) -> UInt32 {
+        let d = face.inverse(q - head) * invHead
+        var tone = Self.blend(footPaint, seam, 0.21 * Ease.ramp(d.y, -4.03, -6.2))
+        let slit = Ease.ramp(abs(d.y + 4.4 - 0.0076 * d.x * d.x), 0.64, 0.27)
+        tone = Self.blend(tone, Self.rgb(0x903c26), slit * 0.74)
+        if d.y > -2.3 && d.z > 16 {
+            let spot = Ease.ramp(Self.ellipse(abs(d.x) - 2.86, d.z - 19.54, 0.825, 1.32), 1.38, 0.52)
+            tone = Self.blend(tone, seam, spot * 0.78)
+        }
+        return tone
+    }
 }
