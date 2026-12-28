@@ -256,6 +256,7 @@ final class Kitten {
             let vis = Pursuit.visible(spanVec)
             let maxSpan = 380.0
             if vis > maxSpan { goal = jumpFrom + spanVec * (maxSpan / vis) }
+            goal = Pursuit.clearAnchor(goal, cursor: targetPoint, topZ: path.boundTopZ, minX: path.boundMinX, maxX: path.boundMaxX)
             jumpTo = goal
             let span = Pursuit.visible(jumpTo - jumpFrom)
             jumpDuration = Ease.bound(0.54 + span * 0.00028, 0.56, 0.66)
@@ -555,6 +556,9 @@ final class Kitten {
 
     private func direct(_ f: inout FrameInput, _ pixels: V, _ point: V, _ dt: Double) {
         let unit = f.unit > 0 ? f.unit : 1
+        path.boundTopZ = 66.0 / Axes.below
+        path.boundMinX = 8.0
+        path.boundMaxX = max(16.0, f.width / unit - 8.0)
         let curCatX = path.center.x * unit
         let curCatY = path.center.z * unit * Axes.below
         let hoverX = (pixels.x - curCatX) / unit
@@ -714,6 +718,7 @@ final class Kitten {
                         let spanVec = goal - jumpFrom
                         let vis = Pursuit.visible(spanVec)
                         if vis > 380 { goal = jumpFrom + spanVec * (380 / vis) }
+                        goal = Pursuit.clearAnchor(goal, cursor: point, topZ: path.boundTopZ, minX: path.boundMinX, maxX: path.boundMaxX)
                         jumpTo = goal
                     } else if u < 0.52 {
                         // Subtle aim correction only in early ascent; stay ballistic afterward
@@ -723,6 +728,7 @@ final class Kitten {
                         let spanVec = liveGoal - jumpFrom
                         let vis = Pursuit.visible(spanVec)
                         if vis > 380 { liveGoal = jumpFrom + spanVec * (380 / vis) }
+                        liveGoal = Pursuit.clearAnchor(liveGoal, cursor: point, topZ: path.boundTopZ, minX: path.boundMinX, maxX: path.boundMaxX)
                         jumpTo = V.mix(jumpTo, liveGoal, Ease.follow(2.2, dt))
                         let dir = jumpTo - jumpFrom
                         if dir.squared > 4 { jumpYaw = atan2(dir.x, dir.z) }
@@ -911,7 +917,8 @@ final class Kitten {
         }
         let holdStill = hug || action == "spinFall" || pouncing || petting || startling || rising || waking ||
             (!path.pivoting && watching && !eventNow && paw == 0 && calling < 0)
-        path.follow(pursuer, lead: brake ? .zero : path.velocity, dt: dt, freeze: holdStill, brake: brake, fastReturn: releaseTime > 0)
+        let avoidBelow = !petting && !pouncing && action != "roll" && !playing
+        path.follow(pursuer, lead: brake ? .zero : path.velocity, dt: dt, freeze: holdStill, brake: brake, fastReturn: releaseTime > 0, avoidCursorBelow: avoidBelow)
         if playing || pouncing || petting || startling || rising || action == "roll" || (!manual.isEmpty && manual != "stretch") {
             return
         }

@@ -5,6 +5,16 @@ import Foundation
 // screen distance. Use projected speed for decisions, actual stride for feet.
 final class Pursuit {
     static let radius: Double = 41.8
+    // Minimum gap (in model-equivalent screen units, i.e. screenPx / unit) by which the
+    // kitten's ground feet stay above the cursor tip line. Cat body extends upward from
+    // its ground anchor, so keeping feet above this line keeps cursor + click FX clear.
+    static let minAboveClearance: Double = 10.0
+    // Horizontal stand-off when the cursor is too close to the screen top for above placement.
+    static let sideClearanceX: Double = 56.0
+
+    var boundTopZ: Double = 66.0 / Axes.below
+    var boundMinX: Double = 8.0
+    var boundMaxX: Double = Double.infinity
     var restRadius: Double = Pursuit.radius
     var center = V.zero
     var cursor = V.zero
@@ -48,6 +58,33 @@ final class Pursuit {
         sqrt(v.x * v.x + v.z * v.z * Axes.below * Axes.below)
     }
 
+    /// Pure, idempotent projection onto safe ground anchors that never sit directly under
+    /// the cursor tip (which would cover the pointer and click animations with the body).
+    /// Preferred: ground feet at least `minAbove` screen-equivalent units above cursor.
+    /// Top-edge fallback: if there is not enough room above cursor to fit the cat's body,
+    /// stand clearly to the left or right (`sideClearanceX` away) between top bound and cursor.
+    static func clearAnchor(_ p: V, cursor: V, minAbove: Double = Pursuit.minAboveClearance,
+                            topZ: Double, minX: Double = -Double.infinity, maxX: Double = Double.infinity) -> V {
+        let ceilingZ = cursor.z - minAbove / Axes.below
+        var x = p.x
+        if maxX > minX { x = Ease.bound(x, minX, maxX) }
+        if ceilingZ >= topZ {
+            let z = Ease.bound(p.z, topZ, ceilingZ)
+            return V(x, 0, z)
+        }
+        let upperZ = max(cursor.z, topZ)
+        let z = Ease.bound(p.z, topZ, upperZ)
+        let leftRoom = cursor.x - minX
+        let rightRoom = maxX - cursor.x
+        let wantRight = x >= cursor.x
+        var dir: Double = wantRight ? 1 : -1
+        if wantRight && rightRoom < sideClearanceX && leftRoom >= sideClearanceX { dir = -1 }
+        if !wantRight && leftRoom < sideClearanceX && rightRoom >= sideClearanceX { dir = 1 }
+        var sx = cursor.x + dir * sideClearanceX
+        if maxX > minX { sx = Ease.bound(sx, minX, maxX) }
+        return V(sx, 0, z)
+    }
+
     // A quiet pointer can still be an entire screen ahead of us. Check the
     // ground-plane range (including depth) and the kitten's actual last step.
     // A near hover may deliberately hold the kitten off the pursuit radius.
@@ -82,24 +119,28 @@ final class Pursuit {
     }
 
     func restDirection(left: Double, right: Double, top: Double, bottom: Double) -> Double {
+        let safeTop = max(top, boundTopZ)
         let curGoal = cursor - Pursuit.forward(yaw) * Pursuit.radius
+        let curSafe = Pursuit.clearAnchor(curGoal, cursor: cursor, topZ: safeTop, minX: left, maxX: right)
+        let curSafeMiss = (curSafe - curGoal).length
         let curMargin = min(curGoal.x - left, right - curGoal.x)
         let curVertical = min((curGoal.z - top) * Axes.below - 62, (bottom - curGoal.z) * Axes.below)
-        // Keep a good three-quarter view. A cat settling with its back to us
-        // takes a few more steps around the pointer before sitting down.
-        if curMargin >= 20 && curVertical >= 0 && cos(yaw) >= 0.47 {
+        // Keep a good three-quarter view, and only hold a heading whose rest spot is clear of cursor.
+        if curMargin >= 20 && curVertical >= 0 && curSafeMiss < 0.5 && cos(yaw) >= 0.2 {
             return yaw
         }
-        let prefer = yaw >= 0 ? 0.88 : -0.88
+        let prefer = yaw >= 0 ? 0.72 : -0.72
         var best = yaw
         var score = Double.infinity
         for i in -20...20 {
             let a = Double.pi * Double(i) * 0.05
             let goal = cursor - Pursuit.forward(a) * Pursuit.radius
+            let safe = Pursuit.clearAnchor(goal, cursor: cursor, topZ: safeTop, minX: left, maxX: right)
+            let safeMiss = (safe - goal).length
             let margin = min(goal.x - left, right - goal.x)
             let vertical = min((goal.z - top) * Axes.below - 62, (bottom - goal.z) * Axes.below)
             let backPenalty = 5 * max(0, 0.47 - cos(a))
-            var cost = abs(Ease.delta(a - yaw)) + 1.2 * abs(Ease.delta(a - prefer)) + backPenalty
+            var cost = abs(Ease.delta(a - yaw)) + 1.2 * abs(Ease.delta(a - prefer)) + backPenalty + 4.0 * safeMiss
             cost += 0.06 * max(0, 20 - margin) + (vertical < 0 ? 50 : 0)
             if cost < score {
                 score = cost
@@ -154,7 +195,7 @@ final class Pursuit {
         backing = false
     }
 
-    func follow(_ goal: V, lead: V, dt: Double, freeze: Bool, brake: Bool, fastReturn: Bool) {
+    func follow(_ goal: V, lead: V, dt: Double, freeze: Bool, brake: Bool, fastReturn: Bool, avoidCursorBelow: Bool = true) {
         let origin = center
         if !freeze {
             let steps = max(1, Int(ceil(dt / 0.006)))
@@ -265,6 +306,14 @@ final class Pursuit {
         } else {
             turnRate *= exp(-dt * 20)
             chaseVel = .zero
+        }
+        if avoidCursorBelow && !freeze && screenSpeed < 180 {
+            // Hard geometric safety net while actively moving: cat ground never settles under cursor tip.
+            let safe = Pursuit.clearAnchor(center, cursor: cursor, topZ: boundTopZ, minX: boundMinX, maxX: boundMaxX)
+            if abs(safe.x - center.x) > 1e-9 || abs(safe.z - center.z) > 1e-9 {
+                center = safe
+                if chaseVel.z > 0 { chaseVel.z = 0 }
+            }
         }
         if pivoting && abs(Ease.delta(yaw - rotationGoal)) < 0.03 {
             pivoting = false

@@ -196,8 +196,81 @@ enum MotionChecks {
         try require(effects.tested.isEmpty, hz, "sound while muted")
     }
 
+    // Ensures the kitten never parks directly underneath the pointer (which hides the
+    // pointer tip and click/swat feedback under the cat's body), at 30, 60 and 120 Hz.
+    private static func checkNeverUnderCursor(_ hz: Int) throws {
+        let unit = 1.16
+        let topZ = 66.0 / Axes.below
+        // 1. Pure geometry: projection clears overlap zone, respects bounds, and is idempotent.
+        for (cx, cy) in [(600.0, 400.0), (600.0, 40.0), (40.0, 400.0), (1200.0, 30.0), (900.0, 15.0)] {
+            let cursor = V(cx / unit, 0, cy / (unit * Axes.below))
+            for i in 0..<400 {
+                let ang = Double(i) * 0.618 * Double.pi
+                let rad = Double(i % 40) * 4.0
+                let cand = V(cursor.x + cos(ang) * rad, 0, cursor.z + sin(ang) * rad)
+                let safe = Pursuit.clearAnchor(cand, cursor: cursor, topZ: topZ, minX: 8, maxX: 2000 / unit - 8)
+                let again = Pursuit.clearAnchor(safe, cursor: cursor, topZ: topZ, minX: 8, maxX: 2000 / unit - 8)
+                try require(abs(safe.x - again.x) < 1e-9 && abs(safe.z - again.z) < 1e-9, hz, "clearAnchor not idempotent")
+                let screenGapAbove = (cursor.z - safe.z) * Axes.below // positive when feet above cursor
+                let horizGapPx = abs(safe.x - cursor.x) * unit
+                let sideFallback = abs(safe.x - cursor.x) >= Pursuit.sideClearanceX - 1e-6
+                let aboveSafe = screenGapAbove >= Pursuit.minAboveClearance - 1e-6
+                try require(aboveSafe || sideFallback, hz, "clearAnchor returned under-cursor position")
+                if aboveSafe && horizGapPx >= 0 { try require(safe.z >= topZ - 1e-6, hz, "clearAnchor breached top bound") }
+            }
+        }
+
+        // 2. Live kitten: pointer sweeps down below cat, from below cat, to screen top, with clicks.
+        let tracks: [[(Double, Double)]] = [
+            [(640, 560), (640, 790), (640, 790)],   // cat ends up below pointer unless corrected
+            [(640, 880), (640, 700), (640, 700)],   // cat approaches from below cursor
+            [(640, 420), (640, 22), (640, 22)],     // cursor near top edge -> side fallback
+            [(300, 760), (920, 740), (920, 740)]    // wide diagonal sweep past cursor
+        ]
+        for (tIdx, track) in tracks.enumerated() {
+            let cat = Kitten()
+            let endX = track[2].0, endY = track[2].1
+            var settledMinAbovePx = Double.infinity
+            var settledMinSidePx = Double.infinity
+            for i in 0..<(9 * hz) {
+                let t = Double(i) / Double(hz)
+                var s = FrameInput()
+                s.time = 1.0 + t
+                s.dt = 1.0 / Double(hz)
+                s.reset = (i == 0)
+                s.width = 1920
+                s.height = 1080
+                s.unit = unit
+                if t < 1.5 {
+                    s.x = track[0].0; s.y = track[0].1
+                } else if t < 3.0 {
+                    let u = (t - 1.5) / 1.5
+                    s.x = track[0].0 + (track[1].0 - track[0].0) * u
+                    s.y = track[0].1 + (track[1].1 - track[0].1) * u
+                } else {
+                    s.x = endX; s.y = endY
+                    // Fire periodic clicks once settled to make sure cat body stays clear while swatting.
+                    if i % max(1, hz / 2) == 0 && t < 8.5 { s.press = 1 + (i / max(1, hz / 2)) % 3 }
+                }
+                cat.step(s)
+                if t >= 7.0 {
+                    let abovePx = s.y - cat.y // positive when cat ground feet are above cursor
+                    let sidePx = abs(cat.x - s.x)
+                    settledMinAbovePx = min(settledMinAbovePx, abovePx)
+                    settledMinSidePx = min(settledMinSidePx, sidePx)
+                }
+            }
+            let requiredAbovePx = (Pursuit.minAboveClearance - 2.5) * unit
+            let requiredSidePx = (Pursuit.sideClearanceX - 5.0) * unit
+            try require(settledMinAbovePx >= requiredAbovePx || settledMinSidePx >= requiredSidePx,
+                        hz, "track \(tIdx) kitten settled over/under cursor (minAbovePx=\(settledMinAbovePx), minSidePx=\(settledMinSidePx))")
+        }
+    }
+
     static func verify() throws {
         for hz in [30, 60, 120] {
+            try checkNeverUnderCursor(hz)
+            try checkGrooming(hz)
             try checkGrooming(hz)
             try checkStudioActions(hz)
             try checkStudioAudio(hz)
@@ -268,7 +341,7 @@ enum MotionChecks {
                     let dy = cat.y + ground.z * sample.unit * Axes.below - sample.y
                     try require(dx * dx + dy * dy < 1.0 && tip.y < 0.01, hz, "paw missed the pointer")
                 }
-                if scenario == 0 { try require(ran && sat && !stroked, hz, "false pet while chasing") }
+                if scenario == 0 { try require(ran && sat && !stroked, hz, "chase behavior failed (ran=\(ran) sat=\(sat) stroked=\(stroked) endState=\(cat.state))") }
                 if scenario == 1 { try require(stroked && !ran, hz, "pet gesture") }
                 if scenario == 2 { try require(contacts == 17, hz, "dropped click in burst") }
                 if scenario == 3 { try require(rolled && sat && !cat.path.pivoting, hz, "stuck after roll") }
