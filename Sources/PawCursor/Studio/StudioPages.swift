@@ -197,6 +197,17 @@ extension StudioWindow {
         addZone(row, tag, 0)
     }
 
+    func flagW(_ g: CGContext, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ label: String, _ tag: String, _ on: Bool) {
+        let row = Self.r(x, y, w, 40)
+        let hover = isHover(tag, 0)
+        Self.fillRound(g, row, 11, hover ? peach : soft, hover ? accent : line, 1)
+        write(g, label, Self.r(x + 12, y, w - 66, 40), 12.5, ink, bold: true, left: true)
+        let tx = x + w - 52
+        Self.fillRound(g, Self.r(tx, y + 10, 40, 21), 10.5, on ? accent : Self.c(dark ? 0x596270 : 0xc3c7ce), .clear, 0)
+        Self.dot(g, tx + (on ? 29 : 11), y + 20.5, 7.5, .white)
+        addZone(row, tag, 0)
+    }
+
     func toys(_ g: CGContext) {
         write(g, loc.cursorSection, Self.r(Self.rx, 142, Self.rw, 34), 15, ink, bold: true, left: true)
         write(g, words.catCursor, Self.r(Self.rx, 173, Self.rw, 24), 12.5, muted, bold: false, left: true)
@@ -307,22 +318,23 @@ extension StudioWindow {
         bar(g, Self.r(Self.rx, 178, Self.rw, 40), [loc.mute, "15%", "35%", "65%", "100%"], book.levels[family], "vol", 12.5)
         write(g, words.soundTip, Self.r(Self.rx, 220, Self.rw, 23), 11.5, muted, bold: false, left: true)
 
-        write(g, ql.section, Self.r(Self.rx, 250, Self.rw, 26), 13.5, ink, bold: true, left: true)
-        flag(g, 278, ql.toggle, "quips", current.quipsEnabled)
-        let editRow = Self.r(Self.rx, 331, Self.rw, 42)
+        // Desktop behaviour (2.3 parity): typing companion, distance, calm mode, quips, capture privacy
+        flagW(g, Self.rx, 244, 270, t("打字陪伴", "Typing companion"), "typingCompanion", current.typingCompanion)
+        flagW(g, Self.rx + 281, 244, 268, t("减少动态", "Reduce motion"), "reduceMotion", current.reduceMotion)
+        flagW(g, Self.rx, 290, 270, ql.toggle, "quips", current.quipsEnabled)
+        flagW(g, Self.rx + 281, 290, 268, words.privacy, "captureHide", current.hideFromCapture)
+        let editRow = Self.r(Self.rx, 338, Self.rw, 40)
         let editHover = isHover("editQuips", 0)
         Self.fillRound(g, editRow, 11, editHover ? peach : soft, editHover ? accent : line, 1)
-        write(g, ql.edit + "  ·  \(current.quipCount) \(ql.countUnit)", Self.r(Self.rx + 14, 331, Self.rw - 80, 42), 13, editHover ? accentInk : ink, bold: true, left: true)
-        write(g, "›", Self.r(Self.rx + Self.rw - 46, 331, 32, 42), 17, accentInk, bold: true)
+        write(g, ql.edit + "  ·  \(current.quipCount) \(ql.countUnit)", Self.r(Self.rx + 14, 338, Self.rw - 80, 40), 13, editHover ? accentInk : ink, bold: true, left: true)
+        write(g, "›", Self.r(Self.rx + Self.rw - 46, 338, 32, 40), 17, accentInk, bold: true)
         addZone(editRow, "editQuips", 0)
 
-        flag(g, 381, words.privacy, "captureHide", current.hideFromCapture)
-        if current.hideFromCapture && !current.privacyReady {
-            write(g, words.hideError, Self.r(Self.rx, 427, Self.rw, 20), 11, warning, bold: false, left: true)
-        }
-        write(g, loc.languageSection, Self.r(Self.rx, 450, Self.rw, 24), 13.5, ink, bold: true, left: true)
-        bar(g, Self.r(Self.rx, 477, Self.rw, 36), AppLocale.nativeNames, current.lang, "lang", 12)
-        write(g, words.hotkeyHint, Self.r(Self.rx, 515, Self.rw, 24), 11.5, muted, bold: false, left: true)
+        write(g, t("打字陪伴距离", "Companion distance"), Self.r(Self.rx, 386, 200, 28), 13, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx + 196, 382, 353, 34), [t("贴近", "Close"), t("适中", "Medium"), t("稍远", "Far")], current.typingDistance, "typingDistance", 12)
+        write(g, loc.languageSection, Self.r(Self.rx, 426, Self.rw, 24), 13, ink, bold: true, left: true)
+        bar(g, Self.r(Self.rx, 451, Self.rw, 34), AppLocale.nativeNames, current.lang, "lang", 12)
+        write(g, words.hotkeyHint, Self.r(Self.rx, 494, Self.rw, 24), 11.5, muted, bold: false, left: true)
         divider(g, Self.rx, 543, Self.rx + Self.rw)
         write(g, "PawCursor   2.1.0", Self.r(Self.rx, 553, 273, 42), 12.5, muted, bold: true, left: true)
         let exit = Self.r(Self.rx + 315, 553, 234, 42)

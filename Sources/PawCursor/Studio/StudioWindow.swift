@@ -37,6 +37,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
         var dpi: Float = 1.0
         var quipsEnabled: Bool = true
         var quipCount: Int = Quips.defaultLines.count
+        var typingCompanion: Bool = true
+        var typingDistance: Int = 2
+        var reduceMotion: Bool = false
     }
 
     // Callbacks (closures matching C# events)
@@ -56,6 +59,9 @@ final class StudioWindow: NSObject, NSWindowDelegate {
     var onVolumePicked: ((Int) -> Void)?
     var onYarnToggled: (() -> Void)?
     var onLooksChanged: (() -> Void)?
+    var onTypingCompanionToggled: (() -> Void)?
+    var onTypingDistancePicked: ((Int) -> Void)?
+    var onReduceMotionToggled: (() -> Void)?
     var onCaptureHideToggled: (() -> Void)?
     var onLangPicked: ((Int) -> Void)?
     var onPauseToggled: (() -> Void)?
@@ -940,6 +946,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             }
         case "cursorImport":
             onCustomCursorRequested?()
+        case "typingCompanion":
+            onTypingCompanionToggled?()
+        case "typingDistance":
+            onTypingDistancePicked?(idx)
+        case "reduceMotion":
+            onReduceMotionToggled?()
         case "laserTrail":
             onLaserTrailToggled?()
         case "toyReaction":

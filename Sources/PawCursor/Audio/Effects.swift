@@ -25,6 +25,16 @@ final class Effects {
         "pop", "love", "tumble", "land", "cheer"
     ]
 
+    /// v2.3 species voice samples (pal-*.wav), one per companion voice key.
+    static let partnerBank: [String] = [
+        "pal-bee", "pal-butterfly", "pal-campbell", "pal-chick", "pal-chinese", "pal-corn", "pal-crow", "pal-dart", "pal-dog", "pal-duck", "pal-ferret", "pal-fox", "pal-frog", "pal-gecko", "pal-hmm", "pal-king", "pal-ladybird", "pal-laugh", "pal-milk", "pal-mouse", "pal-panda", "pal-parrot", "pal-penguin", "pal-pond", "pal-rabbit", "pal-raccoon", "pal-robo", "pal-seed", "pal-snake", "pal-sparrow", "pal-wall", "pal-weasel", "pal-winter"
+    ]
+
+    static func voiceKey(_ id: Int) -> String {
+        if let a = AnimalBook.get(id) { return a.voice }
+        return AnimalBook.rig(id) == Cat.redPanda ? "panda" : "cat"
+    }
+
     private var players: [String: Data] = [:]
     private let silent: Bool
     private let condition = NSCondition()
@@ -37,6 +47,7 @@ final class Effects {
     private var pendingOp = 0 // 0=none, 1=play, 2=stop
     private var pendingName = ""
 
+    private var partnerVoice = "cat"
     private var previous = ""
     private var playing = ""
     private var lastPat: Double = -1.0
@@ -212,7 +223,7 @@ final class Effects {
             return
         }
 
-        let bank = Effects.names + Effects.extras
+        let bank = Effects.names + Effects.extras + Effects.partnerBank
         for name in bank {
             let data = try Effects.loadAndScaleClip(name: name, level: clamped)
             players[name] = data
@@ -236,7 +247,7 @@ final class Effects {
             return
         }
 
-        let bank = Effects.names + Effects.extras
+        let bank = Effects.names + Effects.extras + Effects.partnerBank
         for name in bank {
             do {
                 let data = try Effects.loadAndScaleClip(name: name, level: clamped)
@@ -252,6 +263,26 @@ final class Effects {
         condition.lock()
         defer { condition.unlock() }
         return players.count
+    }
+
+    private func hasClip(_ name: String) -> Bool {
+        condition.lock()
+        defer { condition.unlock() }
+        return players[name] != nil || volume == 0
+    }
+
+    /// Switches the active companion's species voice; resets cooldowns like upstream ChooseVoice.
+    func setPartnerVoice(_ key: String) {
+        condition.lock()
+        let changed = key != partnerVoice
+        if changed {
+            partnerVoice = key
+            lastVoice = -10.0
+            lastPat = -10.0
+            lastSleep = -10.0
+        }
+        condition.unlock()
+        if changed { stop() }
     }
 
     /// Plays a named sound cue (or records it into `tested` in silent `--test` mode).
@@ -312,7 +343,15 @@ final class Effects {
         }
         if triggerVoice && now - lastVoice > 0.52 {
             lastVoice = now
-            play(orange ? "chirp" : "meow")
+            let voice = partnerVoice
+            if voice == "cat" {
+                play(orange ? "chirp" : "meow")
+            } else if voice == "panda" {
+                play(hasClip("pal-panda") ? "pal-panda" : (orange ? "chirp" : "meow"))
+            } else {
+                let key = "pal-" + voice
+                play(hasClip(key) ? key : (orange ? "chirp" : "meow"))
+            }
         }
     }
 

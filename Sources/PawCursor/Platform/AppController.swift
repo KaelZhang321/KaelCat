@@ -82,6 +82,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var laserTrail: Bool = true
     private var toyReaction: Bool = true
     private var quipsEnabled: Bool = true
+    private var typingCompanion: Bool = true
+    private var typingDistance: Int = 2
+    private var reduceMotion: Bool = false
     private var quipLines: [String] = Quips.defaultLines
     private var quipQueue: [String] = []
     private var currentQuip: String? = nil
@@ -116,6 +119,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // covers the text line being typed. Only keystroke timing is observed.
     private static let typingLingerSeconds: Double = 2.5
     private static let typingHoldDistance: Double = 88.0 // logical points above the cursor
+    private static let typingDistances: [Double] = [56.0, 72.0, 88.0]
     private static let typingMinClearance: Double = 72.0
     private static let typingTopMargin: Double = 56.0
     private static let typingSelfPlayActions = [
@@ -393,8 +397,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func isTypingMode(now: Double) -> Bool {
+        if !typingCompanion { return false }
         let since = now - lastKeystrokeTime
         return since >= 0 && since <= AppController.typingLingerSeconds
+    }
+
+    private func typingDistanceOffset() -> Double {
+        let d = max(0, min(2, typingDistance))
+        return AppController.typingDistances[d]
     }
 
     private func resetTypingMode() {
@@ -406,9 +416,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Where the kitten should hang out while the user is typing: a fixed distance
     /// straight above the mouse cursor, kept inside the visible work area and always
     /// above the cursor line so the text being typed stays visible.
-    static func typingAnchor(for pointer: CGPoint) -> CGPoint {
+    static func typingAnchor(for pointer: CGPoint, distance: Double = AppController.typingHoldDistance) -> CGPoint {
         let work = GlobalInput.workAreaTopLeft(forTopLeft: pointer)
-        let desired = pointer.y - CGFloat(typingHoldDistance)
+        let desired = pointer.y - CGFloat(distance)
         let keepAbove = pointer.y - CGFloat(typingMinClearance)
         let topLimit = work.minY + CGFloat(typingTopMargin)
         var y = desired
@@ -427,8 +437,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func typingAdjusted(_ input: FrameSample, dt: Double) -> FrameSample {
         guard isTypingMode(now: input.time) else { return input }
         var adjusted = input
-        adjusted.pointer = AppController.typingAnchor(for: input.pointer)
-        if let play = nextTypingSelfPlay(dt: dt) {
+        adjusted.pointer = AppController.typingAnchor(for: input.pointer, distance: typingDistanceOffset())
+        if !reduceMotion, let play = nextTypingSelfPlay(dt: dt) {
             adjusted.demo = play
         }
         return adjusted
@@ -486,6 +496,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         studio.onPreviewSound = { [weak self] cat, id in
             guard let self, self.studio.isVisible && !self.testMode && !self.paused else { return }
+            self.effects.setPartnerVoice(Effects.voiceKey(id))
             self.effects.step(cat.state, self.elapsed(), Cat.usesChirp(id), cat.hit, cat.voice, cat.motionCue)
         }
         studio.onFigureSound = { [weak self] cue in
@@ -523,6 +534,29 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             self.quipsEnabled.toggle()
             if !self.quipsEnabled {
+                self.currentQuip = nil
+                self.quipBubble?.hide()
+            }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onTypingCompanionToggled = { [weak self] in
+            guard let self else { return }
+            self.typingCompanion.toggle()
+            if !self.typingCompanion { self.resetTypingMode() }
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onTypingDistancePicked = { [weak self] idx in
+            guard let self else { return }
+            self.typingDistance = max(0, min(2, idx))
+            self.saveOptions()
+            self.syncStudio()
+        }
+        studio.onReduceMotionToggled = { [weak self] in
+            guard let self else { return }
+            self.reduceMotion.toggle()
+            if self.reduceMotion {
                 self.currentQuip = nil
                 self.quipBubble?.hide()
             }
@@ -584,7 +618,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             customCursorPath: customCursorPath,
             dpi: monitorDpi,
             quipsEnabled: quipsEnabled,
-            quipCount: quipLines.count
+            quipCount: quipLines.count,
+            typingCompanion: typingCompanion,
+            typingDistance: typingDistance,
+            reduceMotion: reduceMotion
         )
     }
 
@@ -711,6 +748,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     if vals.count >= 8 { laserTrail = vals[7] != 0 }
                     if vals.count >= 9 { toyReaction = vals[8] != 0 }
                     if vals.count >= 10 { quipsEnabled = vals[9] != 0 }
+                    if vals.count >= 11 { typingCompanion = vals[10] != 0 }
+                    if vals.count >= 12, vals[11] >= 0, vals[11] <= 2 { typingDistance = vals[11] }
+                    if vals.count >= 13 { reduceMotion = vals[12] != 0 }
                 }
                 if lines.count >= 2 {
                     let p = lines[1].trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1005,6 +1045,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let pose = renderCat(typingAdjusted(liveInput, dt: liveInput.dt))
         if paused || !ready { return }
 
+        effects.setPartnerVoice(Effects.voiceKey(coat))
         effects.step(pose.state, liveInput.time, Cat.usesChirp(coat), pose.hit, pose.voice, pose.motionCue)
 
         let laserActive = !paused && cursorToy == CursorToys.laser && laserTrail
@@ -1118,7 +1159,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// or when the feature is switched off in Studio.
     private func updateQuip(now: Double, typing: Bool) {
         guard !testMode, let bubble = quipBubble else { return }
-        if !quipsEnabled || typing || paused || quipLines.isEmpty {
+        if !quipsEnabled || reduceMotion || typing || paused || quipLines.isEmpty {
             if currentQuip != nil {
                 currentQuip = nil
                 bubble.hide()

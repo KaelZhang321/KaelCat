@@ -107,15 +107,46 @@ enum SpeciesMotion {
                     p.open = max(p.open, 0.35 + 0.25 * sin(time * 8.6))
                 }
             } else if !percher && !asleep {
-                if state == "knead" || state == "wash" {
-                    p.offset.y += 5.5 * abs(sin(time * 6.2))
-                    p.open = max(p.open, 0.4 + 0.3 * sin(time * 6.2))
-                    p.head.y += 2.0 * sin(time * 6.2)
+                let chick = a.kind == "chick"
+                if state == "knead" {
+                    // Chick scavenges: quick low pecks; penguins pat the ground with webbed feet.
+                    if chick {
+                        let peck = abs(sin(time * 4.42))
+                        p.head.y -= 11.0 * peck
+                        p.head.z += 8.5 * peck
+                        p.chest.y -= 4.5 * peck
+                        p.look.y += 0.5 * peck
+                    } else {
+                        p.offset.y += 3.0 * abs(sin(time * 4.1))
+                        p.open = max(p.open, 0.3 + 0.2 * sin(time * 4.1))
+                    }
+                } else if state == "wash" {
+                    // Preen: beak sweeps toward a lifted wing; penguins beat their flippers.
+                    let clean = max(0, sin(time * 1.6))
+                    p.head.x += (chick ? 7.0 : 4.5) * clean
+                    p.head.y -= (chick ? 3.2 : 1.8) * clean
+                    p.open = max(p.open, 0.2 + 0.45 * clean)
+                    p.offset.y += (chick ? 1.5 : 4.0) * abs(sin(time * (chick ? 5.18 : 2.29)))
                 } else if state == "pounce" {
-                    p.offset.y += 12 * sin(Ease.limit(age / 0.9) * .pi)
+                    p.offset.y += (chick ? 11 : 14) * sin(Ease.limit(age / 0.9) * .pi)
                     p.open = max(p.open, 0.7)
+                } else if state == "roll" {
+                    // Penguin belly slide; chick rolls with a head tilt.
+                    if chick {
+                        p.yaw += 0.14 * sin(age * 5.2) * max(0, sin(age * 1.4))
+                    } else {
+                        let slide = 0.5 - 0.5 * cos(age * 3.2)
+                        p.hips.y -= 6.5 * slide
+                        p.chest.z += 9.0 * slide
+                        p.head.z += 12.0 * slide
+                        p.offset.y += 1.5 * abs(sin(time * 2.29))
+                        p.open = max(p.open, 0.55 * slide)
+                    }
+                } else if state == "purr360" {
+                    p.open = max(p.open, 0.45 + 0.35 * sin(time * (chick ? 5.18 : 2.29)))
+                    p.offset.y += 2.0 * abs(sin(time * 1.94))
                 } else if sitting {
-                    p.head.y += 1.8 * abs(sin(time * 2.9))
+                    p.head.y += (chick ? 2.8 : 1.8) * abs(sin(time * (chick ? 3.9 : 2.2)))
                     p.hips.y += 1.2 * sin(time * 4.8)
                 }
             }
