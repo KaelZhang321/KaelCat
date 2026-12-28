@@ -1,0 +1,60 @@
+KaelCat Refund Policy
+Version: 1.3
+Effective Date: December 28, 2026
+
+SUMMARY
+We offer a 14-calendar-day money-back guarantee on official KaelCat license purchases. If KaelCat does not work well on your Mac or you are not satisfied with it, request a refund within 14 days of purchase and we will work with the Merchant of Record that processed your order to refund your purchase back to the original payment method.
+
+1. WHO PROCESSES YOUR REFUND
+All official online KaelCat purchases are processed by a Merchant of Record ("MoR") acting as the authorized reseller and seller of record on your receipt (for example, Dodo Payments, Waffo, or Paddle — whichever checkout button you used).
+- The Merchant of Record is responsible for executing the financial refund to your original payment method and reversing or handling related transaction taxes (VAT, GST, or sales tax).
+- Because payment is collected by the Merchant of Record, please always include your Order ID (found on your receipt email) when requesting a refund so we or the Merchant of Record can locate your transaction.
+
+2. OUR 14-DAY SATISFACTION GUARANTEE
+2.1 Eligibility: You may request a full refund within fourteen (14) calendar days of the original purchase date (based on the date and time printed on your order confirmation) for a standard KaelCat license purchased from an official checkout link.
+2.2 No-Hassle Scope: You do not need to prove a severe software defect to request a refund within the 14-day guarantee window — incompatibility with your workflow, hardware performance expectations, feature fit, or personal dissatisfaction are all valid reasons. We may offer optional troubleshooting first, but choosing not to troubleshoot will not void an otherwise eligible refund request.
+2.3 Where Refunds Apply: This guarantee applies to official individual licenses (Personal License and standard seat purchases) for KaelCat version 1.3 and successor 1.x versions. Custom enterprise agreements, if any, follow the refund terms written into that specific order agreement.
+
+3. HOW TO REQUEST A REFUND (STEP BY STEP)
+Step 1 — Find your order confirmation email from the Merchant of Record. Note your Order ID (or transaction reference) and the email address used at checkout.
+Step 2 — Use one of these two routes:
+   Route A (fastest where available): Open the order-management or receipt link in your checkout email. Many Merchant of Record portals include a self-service "Request refund" or "Contact support / refund" option for your order. Follow the portal prompts within the 14-day window.
+   Route B (via us): Email the seller support email shown on your purchase receipt (also displayed on the official KaelCat product page). Please include:
+      - Subject line: "KaelCat Refund Request – Order [Your Order ID]";
+      - Your Order ID and checkout email address (sent privately by email, never in public GitHub Issues);
+      - Optional: a brief note about the problem or what did not meet expectations so we can improve KaelCat.
+Do NOT submit your receipt or personal billing details in public GitHub Issues, as those pages are visible to everyone on the internet.
+
+4. REVIEW AND PAYOUT TIMELINE
+4.1 Review: We or the Merchant of Record review eligible requests within three (3) business days of receiving all necessary order information. Most straightforward 14-day requests are approved promptly.
+4.2 Payment Processor Timing: Once approved and executed by the Merchant of Record, funds are returned to your original payment method. Depending on your bank, card issuer, or payment wallet, it may take an additional 5 to 10 business days for the refunded amount to appear on your statement.
+4.3 Currency and Exchange Rates: Refunds are issued by the Merchant of Record in the transaction currency recorded on your original order. If your bank converted currencies on the original purchase, your bank's exchange rate or cross-border fee differences between purchase date and refund date are outside our control.
+
+5. PARTIAL REFUNDS, SUBSCRIPTIONS, AND CHARGEBACKS
+5.1 Current KaelCat license model: KaelCat 1.3 is sold as a one-time (perpetual for the purchased 1.x major-version line) license purchase, not a recurring monthly or annual subscription. Therefore, there are no recurring subscription renewals to cancel for version 1.3. (If we offer an optional upgrade license in the future, its terms will be stated on that checkout page.)
+5.2 Partial refunds: A partial refund may be agreed in special circumstances (for example, if a bundle or multi-seat order had only part of its seats canceled, where supported by the Merchant of Record). Such partial refunds are handled case by case.
+5.3 Friendly reminder about chargebacks: Please contact us or use your order receipt support link before initiating a bank chargeback. Direct refunds are normally much faster than chargeback dispute cycles (which can take 30–90 days) and avoid fraud-hold flags on your payment card with the Merchant of Record.
+
+6. EXCEPTIONS AND ABUSE PREVENTION
+We reserve the right to refuse refund requests where we or the Merchant of Record have reasonable, documented evidence of:
+   (a) Purchase-and-refund abuse — for example, repeatedly buying and refunding licenses (more than two refund cycles associated with the same customer, payment account, or device) to obtain extended free use of the software;
+   (b) Fraudulent transactions, unauthorized use of another person's payment card, or stolen payment instruments;
+   (c) Material breach of the End-User License Agreement directly connected with the refund request — such as public redistribution or commercial resale of the paid Commercial Build (DMG/ZIP) while seeking a refund for yourself; or
+   (d) Refund requests submitted after the 14-day guarantee window, except where mandatory applicable law (see Section 7) requires otherwise.
+
+7. YOUR STATUTORY CONSUMER RIGHTS (IMPORTANT — NOTHING HERE OVERRIDES MANDATORY LAW)
+7.1 Nothing in this Refund Policy limits, excludes, or replaces any mandatory statutory rights you may have under the consumer-protection laws of your country or region of residence — including non-conforming digital content remedies in the European Economic Area, the United Kingdom (Consumer Rights Act 2015), or Australia (Australian Consumer Law guarantees).
+7.2 European Economic Area & United Kingdom Digital Content Withdrawal Rights:
+   For consumers in the EEA or UK buying digital content online, statutory withdrawal rights and their interaction with immediate download/supply of digital content are administered by the Merchant of Record at checkout in accordance with applicable law (typically requiring your express prior consent to immediate performance of the digital contract and acknowledgment regarding withdrawal rights where applicable). Whether or not you consented to immediate download at checkout, our voluntary 14-day money-back guarantee in Section 2 remains available on top of statutory rights (subject to Section 6 abuse prevention) for 14 days from purchase.
+7.3 Consumer Guarantees in Other Jurisdictions (e.g., Australia): Under Australian Consumer Law and similar laws elsewhere, you may also be entitled to a remedy (including repair, replacement, or refund) where a digital product fails to meet a statutory consumer guarantee and the failure is major. Those statutory remedies apply independently of this policy's time windows.
+
+8. EFFECT OF A REFUND ON YOUR LICENSE
+Once a full refund is completed, your license to the proprietary Commercial Build and our proprietary original modules under the KaelCat EULA ends, and you must uninstall KaelCat and delete the commercial installer files from your devices. (This does not affect any rights you may independently hold in upstream MIT-licensed source code obtained directly from open-source repositories under the MIT License.)
+
+9. CHANGES TO THIS REFUND POLICY
+The Refund Policy in effect on the date of your purchase governs your order. Later changes will be published with an updated Effective Date and will apply to purchases made on or after that date.
+
+10. CONTACT
+- Seller support email (private): the support email printed on your Merchant of Record receipt or shown on the official KaelCat product page.
+- Official repository (public technical issues only, do not include private billing info): https://github.com/KaelZhang321/KaelCat
+- Merchant of Record customer support: the support/order-management link included in your order confirmation email (identifies Dodo Payments, Waffo, or Paddle for your specific order).

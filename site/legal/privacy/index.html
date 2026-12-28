@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — KaelCat</title>
+  <meta name="description" content="Official KaelCat Privacy Policy for the macOS desktop companion (version 1.3).">
+  <link rel="canonical" href="https://kaelzhang321.github.io/KaelCat/en/legal/privacy/">
+  <link rel="icon" type="image/png" href="../../assets/images/icon.png">
+  <link rel="stylesheet" href="../../assets/site.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap nav">
+    <a class="brand" href="../../"><img src="../../assets/images/icon.png" alt="KaelCat icon"> KaelCat</a>
+    <nav class="nav-links" aria-label="Legal navigation">
+      <a href="../../">Home</a>
+      <a class="hide-mobile" href="../../legal/eula/">EULA</a>
+      <a class="hide-mobile" href="../../legal/privacy/">Privacy</a>
+      <a class="hide-mobile" href="../../legal/refund/">Refunds</a>
+      <a href="../../#pricing" class="btn btn-primary btn-sm">Buy KaelCat</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="legal-hero">
+    <div class="wrap">
+
+      <span class="eyebrow">KaelCat 1.3 · Legal</span>
+      <h1>Privacy Policy</h1>
+      <div class="legal-meta"><span>Version: 1.3</span><span>Effective Date: December 28, 2026</span><span>Applies to official KaelCat Commercial Builds</span></div>
+      <div class="raw-links">
+        <a class="btn btn-primary btn-sm" href="../PRIVACY_POLICY.en.txt">Download plain-text version</a>
+        <a class="btn btn-secondary btn-sm" href="../eula/">End-User License Agreement</a><a class="btn btn-secondary btn-sm" href="../refund/">Refund Policy</a>
+        <a class="btn btn-secondary btn-sm" href="../open-source-notice/">Open-Source Notices</a>
+      </div>
+      <div class="legal-layout">
+        <aside class="toc-card" aria-label="Table of contents">
+          <strong>On this page</strong>
+          <a href="#1-who-we-are-and-scope-of-this-policy">1. WHO WE ARE AND SCOPE OF THIS POLICY</a><a href="#2-what-the-app-does-on-your-mac-data-processing-by-feature">2. WHAT THE APP DOES ON YOUR MAC — DATA PROCESSING BY FEATURE</a><a href="#3-what-the-app-does-not-collect">3. WHAT THE APP DOES NOT COLLECT</a><a href="#4-data-processed-when-you-buy-or-contact-us">4. DATA PROCESSED WHEN YOU BUY OR CONTACT US</a><a href="#5-merchant-of-record-and-service-providers-role-and-independent-policies">5. MERCHANT OF RECORD AND SERVICE PROVIDERS (ROLE AND INDEPENDENT POLICIES)</a><a href="#6-purposes-and-legal-bases-for-processing-gdpr-uk-gdpr">6. PURPOSES AND LEGAL BASES FOR PROCESSING (GDPR / UK GDPR)</a><a href="#7-international-transfers">7. INTERNATIONAL TRANSFERS</a><a href="#8-data-retention">8. DATA RETENTION</a><a href="#9-your-privacy-rights">9. YOUR PRIVACY RIGHTS</a><a href="#10-security">10. SECURITY</a><a href="#11-children-s-privacy">11. CHILDREN&#x27;S PRIVACY</a><a href="#12-changes-to-this-privacy-policy">12. CHANGES TO THIS PRIVACY POLICY</a><a href="#13-contact-for-privacy-questions">13. CONTACT FOR PRIVACY QUESTIONS</a>
+        </aside>
+        <article class="legal-doc">
+          <div class="doc-callout"><p>SUMMARY IN PLAIN ENGLISH</p></div>
+<div class="doc-callout"><p>KaelCat is designed to run locally on your Mac. The app itself makes no network requests, operates no cloud account system, embeds no analytics or advertising SDKs, and never reads, stores, or transmits the letters, words, or text you type. Keyboard monitoring is used strictly for animation rhythm (and detecting the Return/Enter control key when you opt in to Return-triggered quips). Purchase-related personal data (such as your email and billing country) is processed by our Merchant of Record on the checkout website so they can charge you, handle taxes, and deliver your download.</p></div>
+<h2 id="1-who-we-are-and-scope-of-this-policy">1. WHO WE ARE AND SCOPE OF THIS POLICY</h2>
+<p>This Privacy Policy explains how KaelCat (the publisher of the official KaelCat application and website, &quot;we,&quot; &quot;us,&quot; or &quot;our&quot;) handles personal data in connection with:</p>
+<p class="subitem">(a) The KaelCat desktop application for macOS (&quot;App&quot;); and</p>
+<p class="subitem">(b) The official KaelCat product and legal-policy website (&quot;Website&quot;).</p>
+<p>It does not govern how independent third-party payment platforms, Merchant of Record providers, or hosting providers process data under their own privacy policies, though Section 5 explains what they process on our behalf or as independent controllers.</p>
+<h2 id="2-what-the-app-does-on-your-mac-data-processing-by-feature">2. WHAT THE APP DOES ON YOUR MAC — DATA PROCESSING BY FEATURE</h2>
+<p><strong>2.1</strong> Keyboard Activity Monitoring (Input Monitoring permission)</p>
+<p style="font-weight:700;margin-bottom:4px;">Why it is requested:</p>
+<p>KaelCat&#x27;s &quot;typing companion&quot; feature moves your companion above the mouse cursor to play while you type so the animal does not sit on top of the text you are working on. It also optionally displays a quip bubble when you press the Return/Enter key.</p>
+<p style="font-weight:700;margin-bottom:4px;">What is accessed and how:</p>
+<ul><li>KaelCat uses a listen-only Core Graphics event tap (CGEventTap in .listenOnly mode) for key-down timing/rhythm, and a raw hardware keyboard listener (IOHIDManager) so typing rhythm still works in applications that enable macOS Secure Event Input.</li><li>The only keyboard details inspected by our code are:</li></ul>
+<p class="subitem">(i) that keyboard activity occurred (timing and rhythm of activity); and</p>
+<p class="subitem">(ii) whether the Return/Enter control key was pressed (macOS key code 36 or 76; USB HID keyboard page 7 usage 40 or 88), solely to support the optional Return-triggered quip feature.</p>
+<ul><li>We never decode letter, number, or punctuation key codes into characters. We never read or reconstruct passwords, words, sentences, search queries, or messages, and we never record screenshots of your documents.</li></ul>
+<p style="font-weight:700;margin-bottom:4px;">What is stored or transmitted:</p>
+<ul><li>Keystroke events are processed in volatile memory only to trigger local animations or an optional local bubble. They are NOT written to a keystroke log, NOT saved to disk as input history, and NOT transmitted over a network to KaelCat or anyone else.</li><li>If you disable Input Monitoring in macOS System Settings &gt; Privacy &amp; Security &gt; Input Monitoring, keyboard-driven features stop receiving events and the rest of KaelCat continues to run.</li></ul>
+<p><strong>2.2</strong> Mouse, Trackpad, and Hotkey Activity</p>
+<ul><li>KaelCat reads the on-screen pointer position and mouse button / scroll-wheel activity through standard macOS local and listen-only global event monitors so your companion can follow the cursor, respond to clicks, chase and bat the yarn ball, spin and fall dizzy, or trigger a global shortcut (Option + P).</li><li>Pointer coordinates and click timing are used in real time in memory on your Mac and are never stored as a history file or uploaded.</li></ul>
+<p><strong>2.3</strong> Voice Synthesis (Speech Output)</p>
+<ul><li>Spoken quips, salary announcements, and vocabulary pronunciation use Apple&#x27;s built-in AVSpeechSynthesizer framework on your Mac.</li><li>KaelCat itself does not operate a cloud speech server and does not upload text to a KaelCat server. Voice rendering is handled by macOS and its installed voices (if macOS needs to download an optional enhanced system voice from Apple, that download is handled by macOS under Apple&#x27;s own privacy policy).</li></ul>
+<p><strong>2.4</strong> Local Preferences and User-Created Content Stored on Your Device</p>
+<p>KaelCat saves your settings locally on your Mac (under macOS user Library application support preferences; the legacy folder name &quot;~/Library/Application Support/PawCursorFusion/&quot; is retained for settings compatibility). This local data may include:</p>
+<ul><li>Selected animal/companion, coat style, colors, accessories, size, volume, and sound preferences;</li><li>Cursor toy selection and custom cursor image settings;</li><li>Typing companion settings (on/off and distance preset);</li><li>Your custom quip text and trigger/cooldown preferences (quips are plain lines you type yourself);</li><li>Health reminder text and schedule, mood and yarn-play pace/rest preferences;</li><li>Salary calculator inputs (monthly salary amount, start/end time, lunch duration, work days per month, schedule mode) and whether hourly bubble/voice announcements are enabled;</li><li>Vocabulary trainer settings (bank selection, daily word count, interval, progress) and interface language choice.</li></ul>
+<p>All of this stays in local files on your Mac. We never receive a copy. You can edit these settings in KaelCat Studio or delete the local preference files at any time.</p>
+<p><strong>2.5</strong> Local File Access You Explicitly Choose</p>
+<p>If you use the custom cursor image import or open the bundled LICENSE / EULA / NOTICE files from the app, KaelCat accesses only the files you select or that are bundled inside its own application bundle via macOS open/save panels.</p>
+<h2 id="3-what-the-app-does-not-collect">3. WHAT THE APP DOES NOT COLLECT</h2>
+<p style="font-weight:700;margin-bottom:4px;">KaelCat does not:</p>
+<ul><li>Require an account, login, or personal profile inside the app;</li><li>Include analytics, crash-reporting, advertising, attribution, or tracking SDKs;</li><li>Collect hardware identifiers, serial numbers, or device fingerprints to phone home;</li><li>Upload logs, typed text, screenshots, documents, contacts, microphone audio, or camera images;</li><li>Connect to a KaelCat backend server (there is none for the 1.3 desktop client).</li></ul>
+<h2 id="4-data-processed-when-you-buy-or-contact-us">4. DATA PROCESSED WHEN YOU BUY OR CONTACT US</h2>
+<p><strong>4.1</strong> Checkout, Payment, Taxes, and Digital Delivery</p>
+<p>When you purchase KaelCat from our official product page, your checkout is hosted by our Merchant of Record (such as Dodo Payments, Waffo, or Paddle, depending on the button you click). At checkout, the Merchant of Record acts as the seller of record and processes:</p>
+<ul><li>Your name (or billing name), email address, billing country/region and address details, and currency;</li><li>Your payment card, PayPal, Apple Pay, Google Pay, or local payment method details (we never see or store your full card number or CVV);</li><li>Technical anti-fraud information (such as IP address and device/browser signals) for fraud prevention and tax calculation.</li></ul>
+<p>The Merchant of Record processes that data to charge payment, calculate and remit VAT/GST/sales tax, issue receipts, deliver your download link, and administer refunds and disputes. Their privacy policies govern that processing. We receive limited order information from the Merchant of Record (typically order ID, customer email address for delivery/support, product purchased, amount, currency, tax summary, and purchase status) so we can support your purchase, verify eligibility for updates or support, and maintain legally required accounting records.</p>
+<p><strong>4.2</strong> Support and Feedback Communications</p>
+<p>If you email our seller support address (shown on your receipt or on the official product page), open a private support conversation, or post publicly on GitHub Issues:</p>
+<ul><li>Information in a private support message (email address, name if given, problem description, screenshots or diagnostic logs you choose to attach) is used only to respond to you, troubleshoot, and administer warranty/refund obligations.</li><li>Warning: GitHub Issues are public. Do not post your payment receipt PDF, order email address, full billing name, or payment details in public issues. Use the private support email on your receipt for order- and refund-related questions.</li></ul>
+<p><strong>4.3</strong> Website Hosting Logs</p>
+<p>The KaelCat Website is a static website. It sets no tracking cookies and uses no advertising or analytics scripts. The hosting platform serving the static files (for example, GitHub Pages or a static hosting/CDN provider such as Cloudflare Pages) may automatically record standard technical server logs (IP address, user agent, requested URL, and timestamp) for security and network reliability, retained according to that host&#x27;s own policies. If we offer a dark/light appearance preference, any display preference is handled by CSS media queries rather than tracking storage.</p>
+<h2 id="5-merchant-of-record-and-service-providers-role-and-independent-policies">5. MERCHANT OF RECORD AND SERVICE PROVIDERS (ROLE AND INDEPENDENT POLICIES)</h2>
+<p>Depending on which official checkout link you choose:</p>
+<ul><li>Dodo Payments — processes checkout, payment, tax, delivery, and refunds as Merchant of Record (official website and policies: https://dodopayments.com).</li><li>Waffo (Waffo Pancake) — processes checkout, payment, tax, and refunds as Merchant of Record (official website and policies: https://www.waffo.ai and documentation https://docs.waffo.ai).</li><li>Paddle (once enabled) — processes checkout, payment, tax, and refunds as Merchant of Record (https://www.paddle.com).</li></ul>
+<p>We encourage you to review the privacy policy linked on the checkout page before completing your purchase, because the Merchant of Record is independently responsible for its payment and tax processing activities.</p>
+<h2 id="6-purposes-and-legal-bases-for-processing-gdpr-uk-gdpr">6. PURPOSES AND LEGAL BASES FOR PROCESSING (GDPR / UK GDPR)</h2>
+<p>Where EU or UK data protection law applies to personal data we receive (mainly order metadata, support correspondence, and accounting records), we rely on:</p>
+<ul><li>Performance of a contract (Article 6(1)(b)): delivering your purchase, providing support, issuing updates you are entitled to, and administering refunds;</li><li>Compliance with legal obligations (Article 6(1)(c)): tax, accounting, and financial record-keeping requirements;</li><li>Legitimate interests (Article 6(1)(f)): protecting our commercial software from unauthorized mass distribution of paid installers and handling customer disputes, balanced against your rights;</li><li>Consent (Article 6(1)(a)), where you voluntarily provide optional feedback or contact us outside a contract, which you may withdraw at any time.</li></ul>
+<p>Because the App itself stores and processes your settings, salary inputs, and input-rhythm signals only locally on your device, we are not the controller of data that never reaches us and cannot access or delete it remotely.</p>
+<h2 id="7-international-transfers">7. INTERNATIONAL TRANSFERS</h2>
+<p>Merchants of Record and hosting providers may process order data on servers in countries outside your country of residence (for example, the United States, European Union, or other regions where they operate infrastructure). Where required by law, these providers use recognized transfer safeguards such as Standard Contractual Clauses or adequacy mechanisms.</p>
+<h2 id="8-data-retention">8. DATA RETENTION</h2>
+<ul><li>Local App Data: Remains on your Mac under your control until you delete it or remove the app and its local settings files.</li><li>Order and Tax Records: Retained for the period required by applicable tax, accounting, and consumer-protection laws in the jurisdictions where we and our Merchant of Record operate (typically several years). After retention requirements expire, records are deleted or anonymized.</li><li>Routine Support Correspondence: Kept for as long as needed to resolve your request and a reasonable follow-up period, unless retention is required for a dispute or warranty claim.</li></ul>
+<h2 id="9-your-privacy-rights">9. YOUR PRIVACY RIGHTS</h2>
+<p>Depending on your jurisdiction (including the EEA/UK under GDPR/UK GDPR, California under CCPA/CPRA, or other applicable data protection laws), you may have the right to:</p>
+<ul><li>Request access to personal data we hold about you, or a portable copy;</li><li>Request correction of inaccurate order or contact details we hold (note that Merchant of Record billing records can generally only be amended through the Merchant of Record);</li><li>Request deletion or restriction of processing of personal data we control, subject to legal retention exceptions;</li><li>Object to processing based on legitimate interests or withdraw consent where consent is the basis;</li><li>Opt out of the sale or sharing of personal information (we do not sell personal information or share it for cross-context behavioral advertising); and</li><li>Lodge a complaint with your local data protection supervisory authority.</li></ul>
+<p>To exercise rights regarding data we hold, contact the seller support email on your receipt. For payment, receipt, or refund records controlled by the Merchant of Record, contacting them directly (or via the link on your receipt) is often the fastest route.</p>
+<h2 id="10-security">10. SECURITY</h2>
+<p>The App is distributed as an Apple Developer ID-signed and notarized macOS application so macOS Gatekeeper can verify publisher authenticity and package integrity. Local settings files are stored inside your macOS user account, protected by macOS account permissions and your device encryption (if FileVault is enabled). No method of electronic transmission over the public internet is 100% secure, which is why we deliberately keep the App itself offline and non-networked.</p>
+<h2 id="11-children-s-privacy">11. CHILDREN&#x27;S PRIVACY</h2>
+<p>The App runs locally and does not collect personal information from children. Our online checkout is intended for adults capable of entering a binding purchase contract (or purchases supervised and made by a parent or legal guardian). If you believe a child has provided personal data to us through support channels, contact us so we can delete it.</p>
+<h2 id="12-changes-to-this-privacy-policy">12. CHANGES TO THIS PRIVACY POLICY</h2>
+<p>If we change our data practices or this policy, we will update the &quot;Effective Date&quot; at the top of this page. Material changes will be highlighted on the official product page. Continuing to use the App after an update does not waive rights you hold under applicable law.</p>
+<h2 id="13-contact-for-privacy-questions">13. CONTACT FOR PRIVACY QUESTIONS</h2>
+<ul><li>Private support email: the seller support email shown on your purchase receipt or displayed on our official website.</li><li>Public technical documentation repository: https://github.com/KaelZhang321/KaelCat (do not post private order or personal details in public issues).</li><li>Bundled local data location on your Mac: &quot;~/Library/Application Support/PawCursorFusion/&quot;.</li></ul>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <div class="footer-links">
+        <a href="../../legal/eula/">EULA</a>
+        <a href="../../legal/privacy/">Privacy Policy</a>
+        <a href="../../legal/refund/">Refund Policy</a>
+        <a href="../../legal/open-source-notice/">Open-Source Notices (MIT)</a>
+      </div>
+      <div class="footer-small">
+        © 2026 KaelCat contributors. Upstream code from miniongk/PawCursor remains under the MIT License; original KaelCat modules and branding are governed by the commercial EULA.
+      </div>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

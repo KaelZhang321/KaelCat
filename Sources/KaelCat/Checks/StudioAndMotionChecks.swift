@@ -326,6 +326,40 @@ enum StudioAndMotionChecks {
         st.dispatch("openLicense", 0)
         st.dispatch("openLicense", 1)
         st.dispatch("openLicense", 99)
+
+        // Full English EULA & overseas legal documents bundled / discoverable for international buyers.
+        if let enEulaURL = StudioWindow.licenseDocumentURL(index: 1, preferEnglish: true),
+           enEulaURL.lastPathComponent == "EULA.en.txt",
+           let enText = try? String(contentsOf: enEulaURL, encoding: .utf8) {
+            guard enText.contains("Merchant of Record") && enText.contains("three (3) Mac computers") && enText.contains("MIT") else {
+                throw MotionChecks.CheckError(message: "EULA.en.txt missing core commercial/MIT terms")
+            }
+        } else {
+            throw MotionChecks.CheckError(message: "Full English EULA (EULA.en.txt) not bundled/found")
+        }
+        if let resURL = Bundle.main.resourceURL {
+            for fname in ["PRIVACY_POLICY.en.txt", "REFUND_POLICY.en.txt"] {
+                let p = resURL.appendingPathComponent(fname).path
+                guard FileManager.default.fileExists(atPath: p) else {
+                    throw MotionChecks.CheckError(message: "Bundled app missing English policy: \(fname)")
+                }
+            }
+        }
+
+        // Non-Chinese salary display uses $ symbol (Chinese UI keeps ¥).
+        var salarySt = StudioWindow.State()
+        let salaryWin = StudioWindow()
+        salarySt.lang = 2
+        salaryWin.syncState(salarySt)
+        guard salaryWin.moneyText(12.5, decimals: 2) == "$12.50" else {
+            throw MotionChecks.CheckError(message: "English salary display should use $ symbol")
+        }
+        salarySt.lang = 0
+        salaryWin.syncState(salarySt)
+        guard salaryWin.moneyText(12.5, decimals: 2) == "¥12.50" else {
+            throw MotionChecks.CheckError(message: "Chinese salary display should keep ¥ symbol")
+        }
+
         st.dispatch("tab", 0)
 
         // Roster ignores non-animal selections and migrates legacy active slots.

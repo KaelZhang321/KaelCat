@@ -1817,7 +1817,7 @@ private func currentKeyPermissionIssue() -> Int {
         let zh = lang <= 1
         let text = zh
             ? "截止现在，你今天已经赚了 \(moneyPlain(earned)) 元。"
-            : String(format: "So far today, you have earned %.2f RMB.", earned)
+            : String(format: "So far today, you have earned %.2f.", earned)
         speech.speak(text: text, lang: zh ? "zh-CN" : "en-US", interrupt: interrupt)
     }
 
@@ -1825,11 +1825,11 @@ private func currentKeyPermissionIssue() -> Int {
         let mod = currentMinuteOfDay()
         let earned = SalaryCalculator.earnedToday(salaryConfig, minuteOfDay: mod)
         let hourly = SalaryCalculator.hourlyRate(salaryConfig)
-        salaryTestText = lang <= 1 ? "此刻已赚 ¥\(moneyPlain(earned))" : "Earned ¥\(moneyPlain(earned))"
+        salaryTestText = lang <= 1 ? "此刻已赚 ¥\(moneyPlain(earned))" : "Earned now $\(moneyPlain(earned))"
         let zh = lang <= 1
         let card = zh
             ? String(format: "今天已赚 ¥%@（时薪 ¥%@/小时）", moneyPlain(earned), moneyPlain(hourly))
-            : String(format: "Earned today: ¥%@ (¥%@/hr)", moneyPlain(earned), moneyPlain(hourly))
+            : String(format: "Earned today: $%@ ($%@/hr)", moneyPlain(earned), moneyPlain(hourly))
         if testOnly {
             studio.queuedPreviewDemo = "purr360"
             demo = "purr360"
@@ -1848,7 +1848,7 @@ private func currentKeyPermissionIssue() -> Int {
         let zh = lang <= 1
         let text = zh
             ? String(format: "按当前设置，你的时薪是 %.1f 元，今天到现在已经赚了 %.1f 元。", hourly, earned)
-            : String(format: "Your hourly rate is %.1f yuan, and you have earned %.1f yuan so far today.", hourly, earned)
+            : String(format: "Your hourly rate is %.2f, and you have earned %.2f so far today.", hourly, earned)
         speech.speak(text: text, lang: zh ? "zh-CN" : "en-US", interrupt: true)
     }
 
@@ -1867,7 +1867,8 @@ private func currentKeyPermissionIssue() -> Int {
         alert.addButton(withTitle: lang <= 1 ? "确定" : "OK")
         alert.addButton(withTitle: lang <= 1 ? "取消" : "Cancel")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let cleaned = field.stringValue.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "¥", with: "")
+        let cleaned = field.stringValue.replacingOccurrences(of: ",", with: "")
+            .replacingOccurrences(of: "¥", with: "").replacingOccurrences(of: "$", with: "")
         guard let v = Double(cleaned.trimmingCharacters(in: .whitespaces)), v > 0, v <= 10_000_000 else {
             let warn = NSAlert()
             warn.messageText = lang <= 1 ? "请输入有效的月薪金额" : "Invalid salary"
@@ -2459,6 +2460,16 @@ private func currentKeyPermissionIssue() -> Int {
             do {
                 let st = StudioWindow()
                 var stState = StudioWindow.State()
+                if let forcedLang = ProcessInfo.processInfo.environment["KAELCAT_STUDIO_LANG"].flatMap(Int.init) {
+                    stState.lang = forcedLang
+                    if forcedLang >= 2 {
+                        stState.quipPreset = 2 // English short phrases for overseas Studio screenshots
+                        stState.cursorToy = 3 // Yarn ball toy
+                        stState.typingDistance = 0
+                        stState.salaryEnabled = true
+                        stState.salary.monthlySalary = 6000
+                    }
+                }
                 stState.artReady = true
                 st.syncState(stState)
                 st.beginDraft(stState)

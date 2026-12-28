@@ -84,4 +84,4 @@
 
 ### 商业授权与双轨许可说明
 
-KaelCat 采用**上游 MIT + 自有原创部分商业 EULA** 的双轨模式：上游移植自 MIT 的代码与基础资源始终按 [LICENSE](LICENSE)（含 `Copyright (c) 2026 miniongk`）授权；KaelCat 独立新写的毛线球交互、打字避让、薪资计算、语音背单词、语录与 Studio 新布局等原创功能及品牌标识按 [EULA.txt](EULA.txt) 授权最终用户使用。三份法律文件（`LICENSE`、`NOTICE.txt`、`EULA.txt`）均随 App 打包在 `Contents/Resources/`，也可在 Studio「设置」页底部点击「开源许可 MIT」「商业授权协议」按钮直接查看。详细商业化说明见 [COMMERCIAL_GUIDE.md](COMMERCIAL_GUIDE.md)。
+KaelCat 采用**上游 MIT + 自有原创部分商业 EULA** 的双轨模式：上游移植自 MIT 的代码与基础资源始终按 [LICENSE](LICENSE)（含 `Copyright (c) 2026 miniongk`）授权；KaelCat 独立新写的毛线球交互、打字避让、薪资计算、语音背单词、语录与 Studio 新布局等原创功能及品牌标识按 [EULA.txt](EULA.txt) 授权最终用户使用。三份法律文件（`LICENSE`、`NOTICE.txt`、`EULA.txt`）均随 App 打包在 `Contents/Resources/`，也可在 Studio「设置」页底部点击「开源许可 MIT」「商业授权协议」按钮直接查看。详细商业化说明见 [COMMERCIAL_GUIDE.md](COMMERCIAL_GUIDE.md)；海外上架收款（Dodo/Waffo/Paddle）、英文官网与 Developer ID 公证打包实操见 [OVERSEAS_LAUNCH_GUIDE.md](OVERSEAS_LAUNCH_GUIDE.md)，英文官网与英文法律文件见 [英文站点](https://kaelzhang321.github.io/KaelCat/en/)。

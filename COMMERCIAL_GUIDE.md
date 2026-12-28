@@ -29,7 +29,7 @@
 
 常见收款渠道参考（请自行核实当期入驻与提现政策）：
 - 面向国内个人用户：面包多（Mbd）、爱发电（发电赞助/数字商品）等，注意部分平台要求提供软件著作权登记证书；建议提前在中国版权保护中心申请**计算机软件著作权登记（软著）**。
-- 面向海外/全球信用卡用户：Lemon Squeezy、Paddle（Merchant of Record 模式，代扣代缴全球销售税/VAT）、Gumroad（提现规则需按你所在地确认）。
+- 面向海外/全球信用卡用户（个人大陆主体出海）：优先参考专门的 **[OVERSEAS_LAUNCH_GUIDE.md](OVERSEAS_LAUNCH_GUIDE.md)**，当前推荐 Dodo Payments / Waffo Pancake 先跑通个人收款，同时申请 Paddle（均为 Merchant of Record 模式，代扣代缴全球销售税/VAT）。注：Lemon Squeezy 已关闭新商户注册并公告停止交易计划，不建议再作为首选渠道。
 
 ---
 

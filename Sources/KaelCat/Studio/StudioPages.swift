@@ -437,13 +437,15 @@ extension StudioWindow {
 
 // MARK: - Salary calculator & voice settings pages
 extension StudioWindow {
-    private func moneyText(_ value: Double, decimals: Int = 2) -> String {
+    func moneyText(_ value: Double, decimals: Int = 2) -> String {
         let fmt = NumberFormatter()
         fmt.numberStyle = .decimal
         fmt.minimumFractionDigits = decimals
         fmt.maximumFractionDigits = decimals
         fmt.groupingSeparator = ","
-        return "¥" + (fmt.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
+        fmt.decimalSeparator = "."
+        let symbol = current.lang <= 1 ? "¥" : "$"
+        return symbol + (fmt.string(from: NSNumber(value: value)) ?? String(format: "%.2f", value))
     }
 
     private func payLabel(_ g: CGContext, _ y: CGFloat, _ label: String, width: CGFloat = 96) {

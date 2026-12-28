@@ -853,12 +853,12 @@ final class StudioWindow: NSObject, NSWindowDelegate {
 
 
     // Pure lookup for bundled legal documents (also falls back to repo root for `swift run`).
-    // idx 0 -> LICENSE (upstream MIT), idx 1 -> EULA.txt (commercial EULA), idx 2 -> NOTICE.txt
-    static func licenseDocumentURL(index: Int) -> URL? {
+    // idx 0 -> LICENSE (upstream MIT), idx 1 -> EULA.txt (or EULA.en.txt when preferEnglish), idx 2 -> NOTICE.txt
+    static func licenseDocumentURL(index: Int, preferEnglish: Bool = false) -> URL? {
         let name: String
         switch index {
         case 0: name = "LICENSE"
-        case 1: name = "EULA.txt"
+        case 1: name = preferEnglish ? "EULA.en.txt" : "EULA.txt"
         case 2: name = "NOTICE.txt"
         default: return nil
         }
@@ -867,13 +867,18 @@ final class StudioWindow: NSObject, NSWindowDelegate {
             let u = res.appendingPathComponent(name)
             if fm.fileExists(atPath: u.path) { return u }
         }
-        let cwd = URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent(name)
+        let cwdURL = URL(fileURLWithPath: fm.currentDirectoryPath)
+        let cwd = cwdURL.appendingPathComponent(name)
         if fm.fileExists(atPath: cwd.path) { return cwd }
+        let legalSub = cwdURL.appendingPathComponent("legal").appendingPathComponent(name)
+        if fm.fileExists(atPath: legalSub.path) { return legalSub }
+        // Graceful fallback if a build only bundled Chinese EULA.txt.
+        if preferEnglish && index == 1 { return Self.licenseDocumentURL(index: 1, preferEnglish: false) }
         return nil
     }
 
     func openLicenseDocument(index: Int) {
-        guard let url = Self.licenseDocumentURL(index: index) else { return }
+        guard let url = Self.licenseDocumentURL(index: index, preferEnglish: current.lang >= 2) else { return }
         // Never spawn external viewers during automated checks or screenshot export runs.
         if CommandLine.arguments.contains("--test") || ProcessInfo.processInfo.environment["KAELCAT_PORTRAIT_DIR"] != nil {
             return
