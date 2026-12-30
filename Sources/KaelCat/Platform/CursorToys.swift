@@ -1073,16 +1073,30 @@ final class LaserOverlay {
     private static let maxPts = 14
     private static let trailLife: Double = 0.20
     private static let maxBox = 380
+    private static let haloGradient: CGGradient? = CGGradient(
+        colorsSpace: PixelBuffer.colorSpace,
+        colors: [
+            ARGBColor(a: 105, r: 255, g: 32, b: 48).cgColor,
+            ARGBColor(a: 0, r: 255, g: 20, b: 38).cgColor
+        ] as CFArray,
+        locations: [0.0, 1.0]
+    )
 
     private var pts = [TrailPt](repeating: TrailPt(x: 0, y: 0, time: 0), count: LaserOverlay.maxPts)
     private var ptCount = 0
+    /// True only while the laser cursor is actively leaving a moving trail (false when stationary).
+    var isTrailActive: Bool { ptCount > 1 }
 
     private let panel: PassiveOverlayPanel
     private let contentLayer: CALayer
-    private var surface: PixelBuffer?
+    private var surfaces: [PixelBuffer?] = [nil, nil]
+    private var surfaceIdx = 0
     private var bufW = 0
     private var bufH = 0
     private var bufScale: CGFloat = 1.0
+    private var lastFrame: CGRect = .null
+    private var lastLayerSize: CGSize = .zero
+    private var lastScale: CGFloat = 0
 
     private var affinityApplied = false
     private var currentHide = false
@@ -1123,22 +1137,25 @@ final class LaserOverlay {
     }
 
     private func ensureSurface(widthPt w: Int, heightPt h: Int, scale: CGFloat) -> PixelBuffer {
-        let pw = max(1, Int(ceil(CGFloat(w) * scale)))
+        let pw = max(4, ((Int(ceil(CGFloat(w) * scale)) + 3) / 4) * 4)
         let ph = max(1, Int(ceil(CGFloat(h) * scale)))
-        if let existing = surface, pw == bufW, ph == bufH, abs(scale - bufScale) < 0.01 {
-            return existing
+        if pw != bufW || ph != bufH || abs(scale - bufScale) >= 0.01 || surfaces[0] == nil || surfaces[1] == nil {
+            surfaces[0] = PixelBuffer(ioSurfaceWidth: pw, height: ph)
+            surfaces[1] = PixelBuffer(ioSurfaceWidth: pw, height: ph)
+            self.bufW = pw
+            self.bufH = ph
+            self.bufScale = scale
+            self.surfaceIdx = 0
+        } else {
+            self.surfaceIdx ^= 1
         }
-        let buf = PixelBuffer(width: pw, height: ph)
-        self.surface = buf
-        self.bufW = pw
-        self.bufH = ph
-        self.bufScale = scale
-        return buf
+        return surfaces[surfaceIdx]!
     }
 
     func hideOverlay() {
         ptCount = 0
         lastIdlePaint = -1.0
+        lastFrame = .null
         if panel.isVisible {
             panel.orderOut(nil)
         }
@@ -1200,8 +1217,8 @@ final class LaserOverlay {
         }
         ptCount = keep
 
-        // Throttle gentle breathing halo repaints when stationary
-        if ptCount <= 1 && lastIdlePaint > 0.0 && time - lastIdlePaint < 0.05 {
+        // Throttle gentle breathing halo repaints when stationary (~10Hz is smooth & ultra-low CPU)
+        if ptCount <= 1 && lastIdlePaint > 0.0 && time - lastIdlePaint < 0.10 {
             return
         }
         if ptCount <= 1 {
@@ -1241,6 +1258,7 @@ final class LaserOverlay {
         }
 
         let buf = ensureSurface(widthPt: w, heightPt: h, scale: renderScale)
+        buf.lockForWrite()
         buf.clear()
 
         let ctx = buf.context
@@ -1285,19 +1303,12 @@ final class LaserOverlay {
             }
         }
 
-        // Subtle pulsing ruby halo right under the live laser dot
+        // Subtle pulsing ruby halo right under the live laser dot (reusing cached CGGradient)
         let cx = cursorPos.x - ox
         let cy = cursorPos.y - oy
         let pulse = 1.0 + 0.14 * CGFloat(sin(time * 5.2))
         let haloR = 16.0 * geomScale * pulse
-        if let grad = CGGradient(
-            colorsSpace: PixelBuffer.colorSpace,
-            colors: [
-                ARGBColor(a: 105, r: 255, g: 32, b: 48).cgColor,
-                ARGBColor(a: 0, r: 255, g: 20, b: 38).cgColor
-            ] as CFArray,
-            locations: [0.0, 1.0]
-        ) {
+        if let grad = LaserOverlay.haloGradient {
             ctx.saveGState()
             ctx.addEllipse(in: CGRect(x: cx - haloR, y: cy - haloR, width: haloR * 2.0, height: haloR * 2.0))
             ctx.clip()
@@ -1313,16 +1324,31 @@ final class LaserOverlay {
         }
 
         ctx.restoreGState()
+        buf.unlockAfterWrite()
 
         let appKitRect = CursorToys.topLeftRectToAppKit(CGRect(x: ox, y: oy, width: CGFloat(w), height: CGFloat(h)))
-        let cgImg = buf.makeCGImage()
+        let layerContents: Any? = buf.ioSurface ?? buf.makeCGImage()
+        let layerSize = CGSize(width: CGFloat(w), height: CGFloat(h))
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        panel.setFrame(appKitRect, display: false)
-        contentLayer.contentsScale = renderScale
-        contentLayer.frame = CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h))
-        contentLayer.contents = cgImg
+        if lastFrame.isNull ||
+           abs(appKitRect.origin.x - lastFrame.origin.x) >= 0.25 ||
+           abs(appKitRect.origin.y - lastFrame.origin.y) >= 0.25 ||
+           abs(appKitRect.size.width - lastFrame.size.width) >= 0.25 ||
+           abs(appKitRect.size.height - lastFrame.size.height) >= 0.25 {
+            panel.setFrame(appKitRect, display: false)
+            lastFrame = appKitRect
+        }
+        if abs(renderScale - lastScale) >= 0.01 {
+            contentLayer.contentsScale = renderScale
+            lastScale = renderScale
+        }
+        if abs(layerSize.width - lastLayerSize.width) >= 0.25 || abs(layerSize.height - lastLayerSize.height) >= 0.25 {
+            contentLayer.frame = CGRect(origin: .zero, size: layerSize)
+            lastLayerSize = layerSize
+        }
+        contentLayer.contents = layerContents
         CATransaction.commit()
 
         if !panel.isVisible {
@@ -1332,7 +1358,7 @@ final class LaserOverlay {
 
     func dispose() {
         hideOverlay()
-        surface = nil
+        surfaces = [nil, nil]
         bufW = 0
         bufH = 0
     }

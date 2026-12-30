@@ -2,6 +2,7 @@ import Foundation
 import CoreGraphics
 import CoreText
 import AppKit
+import IOSurface
 
 /// Bit-for-bit equivalent of Win32 `PixelFormat.Format32bppPArgb` on little-endian macOS:
 /// Each `UInt32` is `0xAARRGGBB` (memory bytes `[B, G, R, A]`, premultiplied alpha).
@@ -12,8 +13,12 @@ final class PixelBuffer {
     let strideBytes: Int
     let pixels: UnsafeMutablePointer<UInt32>
     let context: CGContext
+    let ioSurface: IOSurfaceRef?
+    private let ownsPixels: Bool
 
-    static let colorSpace = CGColorSpaceCreateDeviceRGB()
+    // Use tagged sRGB instead of untagged DeviceRGB so CoreAnimation/QuartzCore uploads
+    // textures directly without running expensive software vImage color-space conversion every frame!
+    static let colorSpace: CGColorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     static let bitmapInfo = CGBitmapInfo(
         rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
     )
@@ -28,6 +33,8 @@ final class PixelBuffer {
         let ptr = UnsafeMutablePointer<UInt32>.allocate(capacity: count)
         ptr.initialize(repeating: 0, count: count)
         self.pixels = ptr
+        self.ioSurface = nil
+        self.ownsPixels = true
 
         guard let ctx = CGContext(
             data: ptr,
@@ -49,12 +56,105 @@ final class PixelBuffer {
         self.context = ctx
     }
 
+    /// Zero-copy GPU-shared `IOSurface`-backed `PixelBuffer` (`CALayer.contents = buf.ioSurface`).
+    /// Width is rounded up to a multiple of 4 pixels (16-byte aligned rows) so `bytesPerRow == width * 4` exactly.
+    /// Eliminates both `CGBitmapContextCreateImage` copies and `CA::Layer::prepare_contents` CPU `vImage` conversion!
+    init(ioSurfaceWidth rawW: Int, height rawH: Int) {
+        let w = max(4, ((rawW + 3) / 4) * 4)
+        let h = max(1, rawH)
+        let bpr = w * 4
+        let props: [CFString: Any] = [
+            kIOSurfaceWidth: w,
+            kIOSurfaceHeight: h,
+            kIOSurfaceBytesPerElement: 4,
+            kIOSurfaceBytesPerRow: bpr,
+            kIOSurfaceAllocSize: bpr * h,
+            kIOSurfacePixelFormat: UInt32(0x42475241) // 'BGRA' little-endian premultiplied
+        ]
+        if let surf = IOSurfaceCreate(props as CFDictionary) {
+            IOSurfaceSetValue(surf, kIOSurfaceColorSpace, CGColorSpace.sRGB)
+            IOSurfaceLock(surf, [], nil)
+            let base = IOSurfaceGetBaseAddress(surf)
+            memset(base, 0, bpr * h)
+            let ptr = base.assumingMemoryBound(to: UInt32.self)
+            IOSurfaceUnlock(surf, [], nil)
+
+            guard let ctx = CGContext(
+                data: base,
+                width: w,
+                height: h,
+                bitsPerComponent: 8,
+                bytesPerRow: bpr,
+                space: PixelBuffer.colorSpace,
+                bitmapInfo: PixelBuffer.bitmapInfo.rawValue
+            ) else {
+                fatalError("Failed to create IOSurface CGContext \(w)x\(h)")
+            }
+            ctx.translateBy(x: 0, y: CGFloat(h))
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.setAllowsAntialiasing(true)
+            ctx.setShouldAntialias(true)
+            ctx.interpolationQuality = .high
+
+            self.width = w
+            self.height = h
+            self.strideBytes = bpr
+            self.pixels = ptr
+            self.context = ctx
+            self.ioSurface = surf
+            self.ownsPixels = false
+        } else {
+            // Graceful fallback to heap PixelBuffer if IOSurface allocation ever fails
+            self.width = w
+            self.height = h
+            self.strideBytes = bpr
+            let ptr = UnsafeMutablePointer<UInt32>.allocate(capacity: w * h)
+            ptr.initialize(repeating: 0, count: w * h)
+            self.pixels = ptr
+            self.ioSurface = nil
+            self.ownsPixels = true
+            guard let ctx = CGContext(
+                data: ptr,
+                width: w,
+                height: h,
+                bitsPerComponent: 8,
+                bytesPerRow: bpr,
+                space: PixelBuffer.colorSpace,
+                bitmapInfo: PixelBuffer.bitmapInfo.rawValue
+            ) else {
+                fatalError("Failed to create fallback PixelBuffer CGContext \(w)x\(h)")
+            }
+            ctx.translateBy(x: 0, y: CGFloat(h))
+            ctx.scaleBy(x: 1, y: -1)
+            ctx.setAllowsAntialiasing(true)
+            ctx.setShouldAntialias(true)
+            ctx.interpolationQuality = .high
+            self.context = ctx
+        }
+    }
+
+    @inline(__always)
+    func lockForWrite() {
+        if let surf = ioSurface {
+            IOSurfaceLock(surf, [], nil)
+        }
+    }
+
+    @inline(__always)
+    func unlockAfterWrite() {
+        if let surf = ioSurface {
+            IOSurfaceUnlock(surf, [], nil)
+        }
+    }
+
     deinit {
-        pixels.deallocate()
+        if ownsPixels {
+            pixels.deallocate()
+        }
     }
 
     func clear() {
-        pixels.initialize(repeating: 0, count: width * height)
+        memset(pixels, 0, width * height * 4)
     }
 
     func clear(rect: CGRect) {

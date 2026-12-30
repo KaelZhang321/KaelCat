@@ -31,6 +31,11 @@ cleanup_tmp() {
 }
 trap cleanup_tmp EXIT
 
+if [ "$APP" = "$ROOT_DIR/build/KaelCat.app" ]; then
+  echo "==> 0. Cleaning previous local build outputs and caches (keep only latest version)..."
+  rm -rf "$ROOT_DIR/build" "$ROOT_DIR/.build" "$ROOT_DIR/.swiftpm/build"
+fi
+
 if [ -n "$ARCHS" ]; then
   echo "==> 1. Building KaelCat universal/multi-arch ($ARCHS) release..."
   UNI_TMP="$(mktemp -d "${TMPDIR:-/tmp}/kaelcat-universal.XXXXXX")"
@@ -55,9 +60,6 @@ fi
 
 echo "==> 2. Assembling macOS bundle at $APP..."
 rm -rf "$APP"
-if [ "$APP" = "$ROOT_DIR/build/KaelCat.app" ]; then
-  rm -rf "$ROOT_DIR/build/PawCursor.app" # clean up pre-rename bundle output
-fi
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp -f "$BIN" "$APP/Contents/MacOS/KaelCat"
 chmod 755 "$APP/Contents/MacOS/KaelCat"
@@ -187,6 +189,11 @@ fi
 
 codesign --verify --deep --strict "$APP"
 codesign -d -r- "$APP" 2>&1 | grep "designated" || true
+
+if [ "${KAELCAT_KEEP_BUILD_CACHE:-0}" != "1" ]; then
+  echo "==> 6. Cleaning intermediate local build cache (retaining only the latest bundle)..."
+  rm -rf "$ROOT_DIR/.build" "$ROOT_DIR/.swiftpm/build" "$ROOT_DIR/build/.DS_Store"
+fi
 
 echo "Built runnable macOS app successfully:"
 echo "  $APP"

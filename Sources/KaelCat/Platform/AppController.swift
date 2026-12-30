@@ -55,7 +55,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Windows & UI
     private var catOverlay: DesktopOverlayWindow?
-    private var catBuffer: PixelBuffer?
+    private var catBuffers: [PixelBuffer?] = [nil, nil]
+    private var catBufferIdx: Int = 0
+    private var catBuffer: PixelBuffer? { catBuffers[catBufferIdx] }
     private var side: Int = 0
     private lazy var studio = StudioWindow()
     private var laserOverlay: LaserOverlay?
@@ -153,6 +155,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var moodNapArmed = true
     private var lastPointerForMood: CGPoint = .zero
     private var lastPointerMoveTime: Double = -1e9
+    // CPU-saving poll caches (avoid 100Hz SkyLight cursor IPC & 100Hz Calendar lookups)
+    private var cachedCursorKind: PointerCursorKind = .normal
+    private var lastCursorKindPollAt: Double = -1
+    private var lastCursorKindPt: CGPoint = CGPoint(x: -99999, y: -99999)
+    private var lastSalaryPollAt: Double = -1
+    private var lastTsunderePt: CGPoint = CGPoint(x: -99999, y: -99999)
     private var prevYarnPlayEngaged = false
 
     private var paused: Bool = false
@@ -273,7 +281,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         started = true
         if firstRun { saveOptions() }
-        scheduleTimer(intervalMs: 10)
+        scheduleTimer(intervalMs: 16.6)
 
         if openOnLaunch || (firstRun && !startOnDesktop) {
             toggleStudio()
@@ -332,7 +340,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         studio.dispose()
         effects.dispose()
         catModel = nil
-        catBuffer = nil
+        catBuffers = [nil, nil]
+        catBufferIdx = 0
         if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
             statusItem = nil
@@ -1438,7 +1447,7 @@ private func currentKeyPermissionIssue() -> Int {
         withdraw()
         applyCursorToy()
         useSound(studio.isVisible ? studio.selection.kind : roster.active)
-        scheduleTimer(intervalMs: (studio.isVisible || paused) ? 95 : 10)
+        scheduleTimer(intervalMs: (studio.isVisible || paused) ? 95 : 16.6)
     }
 
     private func useSound(_ kind: Int) {
@@ -1485,23 +1494,30 @@ private func currentKeyPermissionIssue() -> Int {
     private func createCatSurface() {
         let baseScale = roster.current.effectiveCatScale
         scale = baseScale
-        let n = min(960, Int(ceil(216.0 * scale * Double(dpi))))
-        if n == side && catBuffer != nil { return }
-        side = max(16, n)
-        catBuffer = PixelBuffer(width: side, height: side)
+        let rawN = min(960, max(16, Int(ceil(216.0 * scale * Double(dpi)))))
+        let n = ((rawN + 3) / 4) * 4
+        if n == side && catBuffers[0] != nil && catBuffers[1] != nil { return }
+        side = n
+        catBuffers[0] = PixelBuffer(ioSurfaceWidth: side, height: side)
+        catBuffers[1] = PixelBuffer(ioSurfaceWidth: side, height: side)
+        catBufferIdx = 0
     }
 
     private func paintCat(x: Double, y: Double, unit: Float, coatId: Int, posture: Posture, time: Double) -> CGPoint {
-        let need = unit > 1.85 ? 3 : 2
+        // Real-time desktop animation uses 2x supersampled 420x420 voxel grid (2.25x faster than density=3
+        // on Retina displays with near-identical sharpness; Studio close-up portraits keep density=3).
+        let need = 2
         if catModel == nil || need != catDensity {
             catModel = Cat(density: need)
             catDensity = need
         }
-        guard let buf = catBuffer, let model = catModel else { return .zero }
+        catBufferIdx ^= 1
+        guard let buf = catBuffers[catBufferIdx], let model = catModel else { return .zero }
         let ox = Int(round(x - Double(side) * 0.5))
         let oy = Int(round(y - Double(side) * 0.7))
         let drawX = Float(x - Double(ox))
         let drawY = Float(y - Double(oy))
+        buf.lockForWrite()
         buf.clear()
         model.drawDirect(
             dest: buf,
@@ -1512,6 +1528,7 @@ private func currentKeyPermissionIssue() -> Int {
             posture: posture,
             time: time
         )
+        buf.unlockAfterWrite()
         return CGPoint(x: ox, y: oy)
     }
 
@@ -1577,9 +1594,11 @@ private func currentKeyPermissionIssue() -> Int {
         if timer != nil && abs(currentIntervalMs - intervalMs) < 0.5 { return }
         timer?.invalidate()
         currentIntervalMs = intervalMs
-        let t = Timer(timeInterval: intervalMs / 1000.0, repeats: true) { [weak self] _ in
+        let sec = intervalMs / 1000.0
+        let t = Timer(timeInterval: sec, repeats: true) { [weak self] _ in
             self?.tick()
         }
+        t.tolerance = sec * 0.15
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -1651,9 +1670,23 @@ private func currentKeyPermissionIssue() -> Int {
 
         // Pointer anti-distraction (text/crosshair cursors, drag-select guard, click ring).
         let workArea = GlobalInput.workAreaTopLeft(forTopLeft: liveInput.pointer)
-        let cursorKind = GlobalInput.currentCursorKind()
         // While the user is typing, typing companion wins over text-hide so it never vanishes mid-sentence.
         let guardPolicy: TextCursorPolicy = isTypingMode(now: liveInput.time) ? .follow : (TextCursorPolicy(rawValue: pointerTextPolicy) ?? .hide)
+        // Throttle NSCursor.currentSystem (SLSCopyRegisteredCursorImages SkyLight IPC):
+        // skip when policy is .follow & keepClear is off, otherwise poll at ~7-16Hz instead of 100Hz!
+        let cursorKind: PointerCursorKind
+        if guardPolicy == .follow && !pointerKeepClear {
+            cursorKind = .normal
+        } else {
+            let movedCursor = abs(liveInput.pointer.x - lastCursorKindPt.x) + abs(liveInput.pointer.y - lastCursorKindPt.y) >= 6.0
+            let elapsedPoll = liveInput.time - lastCursorKindPollAt
+            if lastCursorKindPollAt < 0 || elapsedPoll >= 0.14 || (movedCursor && elapsedPoll >= 0.06) {
+                cachedCursorKind = GlobalInput.currentCursorKind()
+                lastCursorKindPollAt = liveInput.time
+                lastCursorKindPt = liveInput.pointer
+            }
+            cursorKind = cachedCursorKind
+        }
         let guardDecision = pointerGuardState.step(
             dt: liveInput.dt,
             time: liveInput.time,
@@ -1790,19 +1823,23 @@ private func currentKeyPermissionIssue() -> Int {
         // rapid shake -> humph; rapid repeated pokes near cat -> taunt.
         var tsundereDemo: String? = nil
         if tsundereEnabled && !reduceMotion && !typingNow && !playEngaged && guardDecision.allowGestures {
-            let ev = tsundereTracker.step(now: liveInput.time, point: liveInput.pointer)
-            if liveInput.time - lastTsundereAt >= 35 {
-                switch ev {
-                case .circleSpinStop:
-                    tsundereDemo = "dizzyFaint"
-                    presentFeatureCard(text: TsundereLines.dizzy.randomElement() ?? "我才没晕。", badge: tsundereBadge(), duration: 5.6, priority: 1, now: liveInput.time)
-                    lastTsundereAt = liveInput.time
-                case .mouseShake:
-                    tsundereDemo = "humph"
-                    presentFeatureCard(text: TsundereLines.shake.randomElement() ?? "别晃了。", badge: tsundereBadge(), duration: 4.8, priority: 1, now: liveInput.time)
-                    lastTsundereAt = liveInput.time
-                case nil:
-                    break
+            let movedForTsundere = abs(liveInput.pointer.x - lastTsunderePt.x) + abs(liveInput.pointer.y - lastTsunderePt.y) >= 0.75
+            if movedForTsundere || liveInput.time - lastPointerMoveTime < 0.8 {
+                lastTsunderePt = liveInput.pointer
+                let ev = tsundereTracker.step(now: liveInput.time, point: liveInput.pointer)
+                if liveInput.time - lastTsundereAt >= 35 {
+                    switch ev {
+                    case .circleSpinStop:
+                        tsundereDemo = "dizzyFaint"
+                        presentFeatureCard(text: TsundereLines.dizzy.randomElement() ?? "我才没晕。", badge: tsundereBadge(), duration: 5.6, priority: 1, now: liveInput.time)
+                        lastTsundereAt = liveInput.time
+                    case .mouseShake:
+                        tsundereDemo = "humph"
+                        presentFeatureCard(text: TsundereLines.shake.randomElement() ?? "别晃了。", badge: tsundereBadge(), duration: 4.8, priority: 1, now: liveInput.time)
+                        lastTsundereAt = liveInput.time
+                    case nil:
+                        break
+                    }
                 }
             }
         } else {
@@ -1892,16 +1929,25 @@ private func currentKeyPermissionIssue() -> Int {
         updateQuip(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
         updateReminder(now: liveInput.time, typing: isTypingMode(now: liveInput.time))
         updateFeatureCard(now: liveInput.time)
-        updateSalaryAndVocab(nowWall: Date().timeIntervalSince1970)
+        if liveInput.time - lastSalaryPollAt >= 1.0 {
+            lastSalaryPollAt = liveInput.time
+            updateSalaryAndVocab(nowWall: Date().timeIntervalSince1970)
+        }
 
         if liveInput.time > raiseTime && !studio.isVisible && catAlpha > 0 && pose.state != "roll" {
             catOverlay?.raiseToTop()
             raiseTime = liveInput.time + 3.0
         }
 
+        // Smart adaptive frame cadence:
+        //   - Active motion / actively trailing laser / swinging yarn: 60fps (16.6ms)
+        //   - Calm sitting/idle with moving pointer: 30fps (33ms); stationary pointer: 20fps (50ms)
+        //   - Sleeping: 10fps (100ms)
         let calm = (pose.state == "idle" || pose.state == "sit") && liveInput.press == 0 && liveInput.scroll == 0 && !liveInput.grab
+        let pointerStill = (liveInput.time - lastPointerMoveTime) > 0.5
+        let laserTrailing = laserActive && (laserOverlay?.isTrailActive ?? false)
         let yarnMoving = yarnStringActive && yarnStringPhysics.isSwinging
-        let nextMs: Double = (laserActive || yarnMoving) ? 10 : (pose.state == "sleep" ? 48 : (calm ? 22 : 10))
+        let nextMs: Double = (laserTrailing || yarnMoving) ? 16.6 : (pose.state == "sleep" ? 100.0 : (calm ? (pointerStill ? 50.0 : 33.0) : 16.6))
         scheduleTimer(intervalMs: nextMs)
         count += 1
     }

@@ -476,7 +476,8 @@ enum YarnStringRenderer {
 final class YarnStringOverlay {
     private let panel: PassiveOverlayPanel
     private let contentLayer: CALayer
-    private var surface: PixelBuffer?
+    private var surfaces: [PixelBuffer?] = [nil, nil]
+    private var surfaceIdx = 0
     private var bufW = 0
     private var bufH = 0
     private var bufScale: CGFloat = 0
@@ -518,10 +519,20 @@ final class YarnStringOverlay {
     }
 
     func hideOverlay() {
+        lastFrame = .null
+        lastAnchor = CGPoint(x: -99999, y: -99999)
+        lastBall = CGPoint(x: -99999, y: -99999)
         if panel.isVisible {
             panel.orderOut(nil)
         }
     }
+
+    private var lastFrame: CGRect = .null
+    private var lastAnchor: CGPoint = CGPoint(x: -99999, y: -99999)
+    private var lastBall: CGPoint = CGPoint(x: -99999, y: -99999)
+    private var lastBallScale: CGFloat = 0
+    private var lastLayerSize: CGSize = .zero
+    private var lastRenderScale: CGFloat = 0
 
     func setCaptureHide(_ hide: Bool) {
         currentHide = hide
@@ -531,21 +542,25 @@ final class YarnStringOverlay {
 
     func dispose() {
         hideOverlay()
-        surface = nil
+        surfaces = [nil, nil]
         panel.contentView = nil
         panel.close()
     }
 
     private func ensureSurface(widthPt w: Int, heightPt h: Int, scale: CGFloat) -> PixelBuffer {
-        if let s = surface, bufW == w, bufH == h, abs(bufScale - scale) < 0.01 {
-            return s
+        let pw = max(4, ((Int(ceil(CGFloat(w) * scale)) + 3) / 4) * 4)
+        let ph = max(1, Int(ceil(CGFloat(h) * scale)))
+        if surfaces[0] == nil || surfaces[1] == nil || bufW != pw || bufH != ph || abs(bufScale - scale) >= 0.01 {
+            surfaces[0] = PixelBuffer(ioSurfaceWidth: pw, height: ph)
+            surfaces[1] = PixelBuffer(ioSurfaceWidth: pw, height: ph)
+            bufW = pw
+            bufH = ph
+            bufScale = scale
+            surfaceIdx = 0
+        } else {
+            surfaceIdx ^= 1
         }
-        let buf = PixelBuffer(width: max(1, Int(ceil(CGFloat(w) * scale))), height: max(1, Int(ceil(CGFloat(h) * scale))))
-        surface = buf
-        bufW = w
-        bufH = h
-        bufScale = scale
-        return buf
+        return surfaces[surfaceIdx]!
     }
 
     func step(physics: YarnStringPhysics, anchorPoint: CGPoint, dt: Double, time: Double, enabled: Bool, hideFromCapture: Bool, advancePhysics: Bool = true) {
@@ -560,6 +575,16 @@ final class YarnStringOverlay {
             physics.step(dt: dt, pointer: anchorPoint, time: time)
         }
 
+        // Skip redundant GPU uploads when the hanging yarn ball is completely at rest!
+        let anchorDelta = abs(anchorPoint.x - lastAnchor.x) + abs(anchorPoint.y - lastAnchor.y)
+        let ballDelta = abs(physics.ballCenter.x - lastBall.x) + abs(physics.ballCenter.y - lastBall.y)
+        if panel.isVisible && !physics.isSwinging && anchorDelta < 0.25 && ballDelta < 0.25 && abs(physics.ballScale - lastBallScale) < 0.005 {
+            return
+        }
+        lastAnchor = anchorPoint
+        lastBall = physics.ballCenter
+        lastBallScale = physics.ballScale
+
         let pad: CGFloat = max(24, physics.effectiveBallRadius + 10)
         let box = physics.boundingBox(padding: pad)
         var ox = floor(box.minX)
@@ -573,6 +598,7 @@ final class YarnStringOverlay {
 
         let renderScale = max(1.0, CursorToys.backingScale(forTopLeftPoint: anchorPoint))
         let buf = ensureSurface(widthPt: w, heightPt: h, scale: renderScale)
+        buf.lockForWrite()
         buf.clear()
         let ctx = buf.context
         ctx.saveGState()
@@ -580,16 +606,31 @@ final class YarnStringOverlay {
         ctx.translateBy(x: -ox, y: -oy)
         YarnStringRenderer.draw(ctx, physics: physics)
         ctx.restoreGState()
+        buf.unlockAfterWrite()
 
         let appKitRect = CursorToys.topLeftRectToAppKit(CGRect(x: ox, y: oy, width: CGFloat(w), height: CGFloat(h)))
-        let cgImg = buf.makeCGImage()
+        let layerContents: Any? = buf.ioSurface ?? buf.makeCGImage()
+        let layerSize = CGSize(width: CGFloat(w), height: CGFloat(h))
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        panel.setFrame(appKitRect, display: false)
-        contentLayer.contentsScale = renderScale
-        contentLayer.frame = CGRect(x: 0, y: 0, width: CGFloat(w), height: CGFloat(h))
-        contentLayer.contents = cgImg
+        if lastFrame.isNull ||
+           abs(appKitRect.origin.x - lastFrame.origin.x) >= 0.25 ||
+           abs(appKitRect.origin.y - lastFrame.origin.y) >= 0.25 ||
+           abs(appKitRect.size.width - lastFrame.size.width) >= 0.25 ||
+           abs(appKitRect.size.height - lastFrame.size.height) >= 0.25 {
+            panel.setFrame(appKitRect, display: false)
+            lastFrame = appKitRect
+        }
+        if abs(renderScale - lastRenderScale) >= 0.01 {
+            contentLayer.contentsScale = renderScale
+            lastRenderScale = renderScale
+        }
+        if abs(layerSize.width - lastLayerSize.width) >= 0.25 || abs(layerSize.height - lastLayerSize.height) >= 0.25 {
+            contentLayer.frame = CGRect(origin: .zero, size: layerSize)
+            lastLayerSize = layerSize
+        }
+        contentLayer.contents = layerContents
         CATransaction.commit()
 
         if !panel.isVisible {

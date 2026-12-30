@@ -124,25 +124,33 @@ final class GlobalInput {
         }
     }
 
-    private static func systemCursor(named selectorName: String) -> NSCursor? {
-        let sel = NSSelectorFromString(selectorName)
-        guard (NSCursor.self as AnyObject).responds(to: sel) else { return nil }
-        return (NSCursor.self as AnyObject).perform(sel)?.takeUnretainedValue() as? NSCursor
-    }
-
-    /// Classifies an NSCursor instance by matching the standard AppKit system cursor table.
-    static func classifySystemCursor(_ cursor: NSCursor?, visible: Bool = true) -> PointerCursorKind {
-        if !visible { return .hidden }
-        guard let c = cursor else { return .unavailable }
+    private static let cachedSystemCursors: [(PointerCursorKind, NSCursor)] = {
         let names = [
             "arrowCursor", "pointingHandCursor", "openHandCursor", "closedHandCursor",
             "IBeamCursor", "IBeamCursorForVerticalLayout", "crosshairCursor",
             "resizeLeftCursor", "resizeRightCursor", "resizeUpCursor", "resizeDownCursor",
             "resizeLeftRightCursor", "resizeUpDownCursor"
         ]
+        var list: [(PointerCursorKind, NSCursor)] = []
+        list.reserveCapacity(names.count)
         for name in names {
-            if let sample = systemCursor(named: name), sample === c || sample.isEqual(c) {
-                return classifyCursorName(name, visible: true)
+            let sel = NSSelectorFromString(name)
+            guard (NSCursor.self as AnyObject).responds(to: sel),
+                  let cur = (NSCursor.self as AnyObject).perform(sel)?.takeUnretainedValue() as? NSCursor else {
+                continue
+            }
+            list.append((classifyCursorName(name, visible: true), cur))
+        }
+        return list
+    }()
+
+    /// Classifies an NSCursor instance by matching the cached AppKit system cursor table (zero selector lookup per call).
+    static func classifySystemCursor(_ cursor: NSCursor?, visible: Bool = true) -> PointerCursorKind {
+        if !visible { return .hidden }
+        guard let c = cursor else { return .unavailable }
+        for (kind, sample) in cachedSystemCursors {
+            if sample === c || sample.isEqual(c) {
+                return kind
             }
         }
         return .normal

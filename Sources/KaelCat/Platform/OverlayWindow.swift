@@ -19,6 +19,10 @@ final class DesktopOverlayWindow {
     private var privateMode: Bool = true
     private(set) var isVisible: Bool = false
     private(set) var excluded: Bool = true
+    private var lastFrame: CGRect = .null
+    private var lastLogicalSize: CGSize = .zero
+    private var lastScale: CGFloat = 0
+    private var lastOpacity: UInt8 = 255
 
     init(title: String = "KaelCat") {
         let p = ClickThroughPanel(
@@ -81,17 +85,42 @@ final class DesktopOverlayWindow {
         logicalSize: CGSize,
         opacity: UInt8 = 255
     ) {
-        guard let cg = buffer.makeCGImage() else { return }
+        let layerContents: Any
+        if let surf = buffer.ioSurface {
+            layerContents = surf
+        } else if let cg = buffer.makeCGImage() {
+            layerContents = cg
+        } else {
+            return
+        }
         let appKitRect = CursorToys.topLeftRectToAppKit(
             CGRect(origin: topLeftOrigin, size: logicalSize)
         )
+        let scale = logicalSize.width > 0 ? CGFloat(buffer.width) / logicalSize.width : 1.0
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        panel.setFrame(appKitRect, display: false)
-        hostLayer.frame = CGRect(origin: .zero, size: logicalSize)
-        hostLayer.contentsScale = logicalSize.width > 0 ? CGFloat(buffer.width) / logicalSize.width : 1.0
-        hostLayer.contents = cg
-        panel.alphaValue = CGFloat(opacity) / 255.0
+        if lastFrame.isNull ||
+           abs(appKitRect.origin.x - lastFrame.origin.x) >= 0.25 ||
+           abs(appKitRect.origin.y - lastFrame.origin.y) >= 0.25 ||
+           abs(appKitRect.size.width - lastFrame.size.width) >= 0.25 ||
+           abs(appKitRect.size.height - lastFrame.size.height) >= 0.25 {
+            panel.setFrame(appKitRect, display: false)
+            lastFrame = appKitRect
+        }
+        if abs(logicalSize.width - lastLogicalSize.width) >= 0.25 ||
+           abs(logicalSize.height - lastLogicalSize.height) >= 0.25 {
+            hostLayer.frame = CGRect(origin: .zero, size: logicalSize)
+            lastLogicalSize = logicalSize
+        }
+        if abs(scale - lastScale) >= 0.01 {
+            hostLayer.contentsScale = scale
+            lastScale = scale
+        }
+        hostLayer.contents = layerContents
+        if opacity != lastOpacity {
+            panel.alphaValue = CGFloat(opacity) / 255.0
+            lastOpacity = opacity
+        }
         CATransaction.commit()
 
         if !isVisible {
@@ -111,6 +140,7 @@ final class DesktopOverlayWindow {
         if isVisible {
             panel.orderOut(nil)
             isVisible = false
+            lastFrame = .null
         }
     }
 

@@ -444,7 +444,7 @@ extension Cat {
             let spanY = yMax - yMin + 1
             let area = spanY * (xMax - xMin + 1)
 
-            if area >= 9000 && ProcessInfo.processInfo.processorCount >= 4 && spanY >= 24 {
+            if area >= 48000 && ProcessInfo.processInfo.processorCount >= 4 && spanY >= 40 {
                 let chunks = min(4, spanY / 12)
                 let step = (spanY + chunks - 1) / chunks
                 let yMinLocal = yMin
@@ -747,7 +747,7 @@ extension Cat {
 
         let spanY = yMax - yMin + 1
         let area = spanY * (xMax - xMin + 1)
-        if area >= 24000 && ProcessInfo.processInfo.processorCount >= 4 && spanY >= 32 {
+        if area >= 48000 && ProcessInfo.processInfo.processorCount >= 4 && spanY >= 40 {
             let chunks = min(4, spanY / 16)
             let step = (spanY + chunks - 1) / chunks
             let yMinLocal = yMin
